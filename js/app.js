@@ -74,6 +74,8 @@ function render() {
 
 // ---------- global click dispatch ----------
 const ACTIONS = {
+  return: async () => { closeAllSheets(); const { openReturn } = await import('./ui/return.js'); setTimeout(() => openReturn(), 120); },
+  'return-undo': async () => { const { undoReturn } = await import('./ui/return.js'); undoReturn(); },
   'open-workout': (el) => A.openWorkout(el.dataset.id),
   'start-workout': (el) => { closeAllSheets(); startLive(el.dataset.id, () => render()); },
   'resume-live': () => resumeLive(() => render()),

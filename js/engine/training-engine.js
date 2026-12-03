@@ -218,6 +218,17 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
   let buildLR = fitness.newRunner ? distForMin(35) : Math.max(Math.min(fitness.longestRun || 0, buildVol * 0.5), distForMin(25));
   const recoveryEvery = (inputs.profile?.age || 0) >= 50 || fitness.newRunner ? 3 : 4;
   const volAdj = (date) => adjustments.filter((a) => a.type === 'volume' && a.start <= date).reduce((f, a) => f * (a.factor || 1), 1);
+  // Return from a long break: no progression while you weren't running, then a stepped rebuild
+  // from your pre-break volume (see engine/detraining.js).
+  const returns = adjustments.filter((a) => a.type === 'return' && a.start).sort((a, b) => (a.start < b.start ? -1 : 1));
+  const inBreak = (wStart, wEnd) => returns.some((a) => (a.gapStart || a.start) <= wEnd && wStart < a.start);
+  const rampOf = (wStart) => {
+    for (let i = returns.length - 1; i >= 0; i--) {
+      const a = returns[i], k = Math.floor(diffDays(startOfWeek(a.start), wStart) / 7);
+      if (k >= 0 && k < (a.ramp || []).length) return a.ramp[k];
+    }
+    return null;
+  };
 
   // ---- assemble weeks ----
   const weeks = [];
@@ -247,7 +258,8 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
     else { type = 'post'; phase = 'recovery'; }
     if (!g.race && w === totalWeeks - 1 && type === 'standard' && g.family !== 'base') recovery = true; // final assessment week
 
-    const hold = adjustments.some((a) => a.type === 'hold' && a.start >= wStart && a.start <= wEnd) || injury.painNow;
+    const rampF = rampOf(wStart);
+    const hold = adjustments.some((a) => a.type === 'hold' && a.start >= wStart && a.start <= wEnd) || injury.painNow || inBreak(wStart, wEnd) || rampF != null;
     const progress = totalWeeks > 1 ? w / (totalWeeks - 1) : 1;
     const week = { index: w + 1, start: wStart, end: wEnd, phase, phaseLabel: PHASE_LABEL[phase], focus: PHASE_FOCUS[phase], recovery, type, targetDist: 0 };
     const add = (date, built, slot, extra = {}) => {
@@ -314,6 +326,7 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
       vol *= volAdj(wStart); lr *= Math.min(1, volAdj(wStart));
       const weekDates = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(wStart, i));
       if (weekDates.some((d) => restrictOn(d)?.mode === 'reduced')) { vol *= 0.75; lr *= 0.85; }
+      if (rampF != null) { vol = Math.min(vol, buildVol * rampF); lr = Math.min(lr, buildLR * Math.max(rampF, 0.45)); }
       peakVolReached = Math.max(peakVolReached, vol); peakLRReached = Math.max(peakLRReached, lr);
       stdIndex++;
     } else if (type === 'taper') {
@@ -324,6 +337,8 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
     } else if (type === 'raceweek') {
       vol = peakVolReached * ({ short: 0.5, mid: 0.5, long: 0.4, mar: 0.3 }[g.family] || 0.5); lr = 0;
     } else { vol = peakVolReached * 0.35; lr = 0; }
+    if (rampF != null && type !== 'standard') { vol = Math.min(vol, buildVol * rampF); lr = Math.min(lr, buildLR * Math.max(rampF, 0.45)); }
+    week.rebuild = rampF != null ? rampF : undefined;
     const breakDays = blockedDays.length;
     if (breakDays >= 4 || illnessDays >= 3) {
       const anyNone = blockedDays.some((d) => blocked[d].mode !== 'light');
@@ -351,6 +366,7 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
     const restrictedDays = effective.filter((wd) => restrictOn(dateOf(wd)));
     if (restrictedDays.some((wd) => restrictOn(dateOf(wd)).mode === 'reduced')) q = Math.min(q, 1);
     if (recovery) q = Math.min(q, 1);
+    if (rampF != null) q = Math.min(q, rampF < 0.6 ? 0 : 1);
     if (illnessDays >= 5) q = 0;
     if (type === 'standard' && fitness.newRunner && stdIndex <= 2) q = Math.min(q, phase === 'base' ? 0 : 1);
     const qCandidates = effective.filter((wd) => wd !== lDay && !isLight(dateOf(wd)) && !postIllness(dateOf(wd)) && restrictOn(dateOf(wd))?.mode !== 'easy');

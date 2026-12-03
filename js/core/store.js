@@ -10,6 +10,7 @@ import { estimateWorkout, isRun } from '../engine/workout-utils.js';
 import { BENCHMARK_DIST } from '../engine/assessment.js';
 import { effectivePaces } from '../engine/performance.js';
 import { summarizeChanges } from '../engine/scheduler.js';
+import { lastRunGap, breakAdjustments } from '../engine/detraining.js';
 import { migrateState, SCHEMA_VERSION, validateBackup, mergeBackup } from './migrate.js';
 
 const listeners = new Set();
@@ -29,11 +30,13 @@ export const store = {
       db.get('meta', 'checkins'), db.get('meta', 'changeLog'), db.get('meta', 'paceDecisions'),
     ]);
     const undo = await db.get('meta', 'undo');
+    const returnBreak = await db.get('meta', 'returnBreak');
+    const returnDismissed = await db.get('meta', 'returnDismissed');
     const plan = plans.find((p) => p.status === 'active') || null;
     const workouts = plan ? await db.byIndex('workouts', 'planId', plan.id) : [];
     workouts.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     activities.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.startedAt || 0) - (a.startedAt || 0)));
-    Object.assign(this.state, { loaded: true, profile: profile || null, plan, plans, workouts, activities, meta: { vdotHistory: vdotHistory || [], races: races || [], checkins: checkins || {}, changeLog: changeLog || [], paceDecisions: paceDecisions || {}, undo: undo || null } });
+    Object.assign(this.state, { loaded: true, profile: profile || null, plan, plans, workouts, activities, meta: { vdotHistory: vdotHistory || [], races: races || [], checkins: checkins || {}, changeLog: changeLog || [], paceDecisions: paceDecisions || {}, undo: undo || null, returnBreak: returnBreak || null, returnDismissed: returnDismissed || null } });
     this.emit();
   },
 
@@ -163,6 +166,91 @@ export const store = {
   },
 
   canUndo() { return !!this.state.meta.undo; },
+
+  // ---------------------------------------------------------------- return from a long break
+  /** Days since the last run (see engine/detraining.js). */
+  breakGap() {
+    return lastRunGap({ activities: this.state.activities, workouts: this.state.workouts, plan: this.state.plan, today: this.today() });
+  },
+
+  /** Planned runs in the gap that were never done (they'll be marked skipped, never crammed in). */
+  _gapMissed(gapStart) {
+    const t = this.today();
+    return this.state.workouts.filter((w) => w.status === 'planned' && w.date > gapStart && w.date < t);
+  },
+
+  /** Dry run: what the plan looks like with the rebuild applied (nothing is saved). */
+  previewReturn(res, { gapStart }) {
+    const plan = this.state.plan;
+    const inputs = clone(plan.inputs);
+    inputs.adjustments = [...(inputs.adjustments || []), ...breakAdjustments(res, { today: this.today(), gapStart })];
+    if (res.vdotAfter) inputs.vdotOverride = res.vdotAfter;
+    const before = generatePlan(clone(plan.inputs), { planId: plan.id, today: this.today() });
+    const after = generatePlan(inputs, { planId: plan.id, today: this.today() });
+    const t = this.today();
+    const weekVol = (g, wk) => g.workouts.filter((w) => isRun(w) && w.week === wk.index && w.date >= t).reduce((a, w) => a + (w.estDistance || 0), 0);
+    const weeks = after.plan.weeks.filter((w) => w.end >= t).slice(0, res.ramp.length + 1).map((wk) => {
+      const bw = before.plan.weeks.find((x) => x.start === wk.start);
+      return { start: wk.start, rebuild: wk.rebuild ?? null, vol: weekVol(after, wk), was: bw ? weekVol(before, bw) : null, hard: after.workouts.filter((w) => w.week === wk.index && w.date >= t && w.quality).length };
+    });
+    return { weeks, paces: after.plan.paces, pacesBefore: plan.paces, missed: this._gapMissed(gapStart).length };
+  },
+
+  /** Apply the rebuild: lower paces (if any), ramp volume, easy-only period, clear the gap's missed runs. */
+  async applyReturn(res, { gapStart }) {
+    const plan = this.state.plan;
+    const t = this.today();
+    const before = this.state.workouts.slice();
+    const adj = breakAdjustments(res, { today: t, gapStart, id: `ret-${t}-${Date.now().toString(36)}` });
+    const missed = this._gapMissed(gapStart);
+    const skipped = missed.map((w) => ({ id: w.id, was: w }));
+    if (missed.length) await this.putWorkouts(missed.map((w) => ({ ...w, status: 'skipped', skipReason: 'break', missedHandled: true })));
+    const hadOverride = Object.prototype.hasOwnProperty.call(plan.inputs, 'vdotOverride');
+    const record = { at: t, from: gapStart, days: res.days, loss: res.loss, reason: res.reason, activity: res.activity, adjIds: adj.map((a) => a.id), vdotBefore: plan.vdot ?? null, vdotAfter: res.vdotAfter, hadOverride, prevOverride: plan.inputs.vdotOverride ?? null, skipped, rebuildEnd: res.rebuildEnd, retestAfter: res.retestAfter };
+    await this.regenerate((inputs) => {
+      inputs.adjustments = [...(inputs.adjustments || []), ...adj];
+      if (res.vdotAfter) inputs.vdotOverride = res.vdotAfter;
+    });
+    if (res.vdotAfter && res.vdotAfter !== record.vdotBefore) await this.addVdotHistory(res.vdotAfter, 'break');
+    this.state.meta.returnBreak = record;
+    await db.put('meta', record, 'returnBreak');
+    const summary = summarizeChanges(before, this.state.workouts, { beforePlan: plan, afterPlan: this.state.plan, today: t, title: `Welcome back — ${res.days}-day break`, reason: res.notes.join(' '), dropNote: true });
+    await this.logChange(summary);
+    this.emit();
+    return summary;
+  },
+
+  /** Undo the most recent return-from-break rebuild (only while it is still in progress). */
+  async undoReturn() {
+    const r = this.state.meta.returnBreak;
+    if (!r) return { ok: false, reason: 'No break adjustment to undo.' };
+    const before = this.state.workouts.slice();
+    const beforePlan = this.state.plan;
+    await this.regenerate((inputs) => {
+      inputs.adjustments = (inputs.adjustments || []).filter((a) => !r.adjIds.includes(a.id));
+      if (r.hadOverride) inputs.vdotOverride = r.prevOverride; else delete inputs.vdotOverride;
+    });
+    const cur = new Map(this.state.workouts.map((w) => [w.id, w]));
+    const restore = r.skipped.filter((p) => cur.get(p.id)?.status === 'skipped' && cur.get(p.id)?.skipReason === 'break').map((p) => p.was);
+    if (restore.length) await this.putWorkouts(restore);
+    if (r.vdotAfter && r.vdotBefore) await this.addVdotHistory(r.vdotBefore, 'break-undo');
+    this.state.meta.returnBreak = null;
+    await db.put('meta', null, 'returnBreak');
+    // don't nag again for this same gap
+    this.state.meta.returnDismissed = r.from;
+    await db.put('meta', r.from, 'returnDismissed');
+    const summary = summarizeChanges(before, this.state.workouts, { beforePlan, afterPlan: this.state.plan, today: this.today(), title: 'Undone: return-from-break rebuild', reason: 'Your previous paces and plan were restored.' });
+    await this.logChange(summary);
+    this.emit();
+    return { ok: true, summary };
+  },
+
+  /** "Not now" / "I've been running, just not logging": hide the prompt for this gap. */
+  async dismissReturn(from) {
+    this.state.meta.returnDismissed = from;
+    await db.put('meta', from, 'returnDismissed');
+    this.emit();
+  },
 
   /** Revert the most recent schedule change (moves, reschedules, missed/check-in adjustments). */
   async undoLast() {

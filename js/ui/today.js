@@ -11,6 +11,7 @@ import { workoutLine, typeColor, typeLabel, typeIcon, mainTarget, structureBar, 
 import { startHint } from './effort.js';
 import { buildInsights, weekStats, raceCountdown } from './insights.js';
 import { pendingMissed, checkinNeeded, currentTrends, currentAssessmentDue } from './coach.js';
+import { returnPrompt, activeRebuild } from './return.js';
 
 function greeting() {
   const h = new Date().getHours();
@@ -123,7 +124,11 @@ export function renderToday() {
 
   // ---- adaptive coach cards ----
   const coachCards = [];
-  for (const m of pendingMissed().slice(0, 2)) {
+  const back = returnPrompt();
+  if (back) coachCards.push(`<div class="notice accent fade-in">${icon('refresh', 'sm')}<div class="grow"><b>Welcome back — it’s been ${back.days} days</b><div class="small">${back.lastRun ? `Your last run was ${esc(fmtDate(back.lastRun, { month: 'short', day: 'numeric' }))}. ` : ''}Time off costs some fitness. Let the coach ease your paces and mileage back in instead of picking up where the plan left off.</div><button class="btn sm primary" style="margin-top:10px" data-action="return">Rebuild my plan</button></div></div>`);
+  const rb = !back && activeRebuild();
+  if (rb) coachCards.push(`<div class="notice fade-in">${icon('refresh', 'sm')}<div class="grow"><b>Rebuilding after your break · week ${rb.week} of ${rb.weeks}</b><div class="small">${rb.easyUntil ? `Easy running only until ${esc(fmtDate(rb.easyUntil, { weekday: 'short', month: 'short', day: 'numeric' }))}. ` : ''}${rb.vdotAfter && rb.vdotBefore ? `Paces eased about ${Math.round(rb.loss * 100)}% — they’ll rise again as your runs show fitness returning.` : 'Mileage is stepping back up gradually.'}</div><button class="link-btn tiny" style="margin-top:6px" data-action="return-undo">Undo rebuild</button></div></div>`);
+  for (const m of (back ? [] : pendingMissed()).slice(0, 2)) {
     coachCards.push(`<div class="notice warn fade-in" style="align-items:center">${icon('calendar', 'sm')}<div class="grow"><b>Missed: ${esc(m.title)}</b><div class="small">${esc(fmtDate(m.date, { weekday: 'long' }))} · Let the coach adjust your week</div></div><button class="btn sm" data-action="missed" data-id="${m.id}">Review</button></div>`);
   }
   const ci = store.state.meta.checkins?.[today];

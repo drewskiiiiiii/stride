@@ -42,6 +42,7 @@ export function openAdjust() {
     <p class="muted small" style="margin-top:-6px">Your plan adapts from today forward. Completed workouts and history are never changed, and missed sessions are never crammed into later days.</p>
     <div class="list">
       <button class="list-item" data-adj="missed">${icon('calendar', 'sm')}<div class="grow"><div class="t">I missed some sessions</div><div class="s">${stats.planned ? `${stats.done} of ${stats.planned} runs done in the last 2 weeks` : 'Get back on track sensibly'}</div></div>${icon('chevR', 'sm chev')}</button>
+      <button class="list-item" data-adj="returning">${icon('refresh', 'sm')}<div class="grow"><div class="t">Returning after a break</div><div class="s">A week or more without running — ease paces and mileage back in</div></div>${icon('chevR', 'sm chev')}</button>
       <button class="list-item" data-adj="illness">${icon('thermometer', 'sm')}<div class="grow"><div class="t">I’m ill or injured</div><div class="s">Rest days and a gentle return</div></div>${icon('chevR', 'sm chev')}</button>
       <button class="list-item" data-adj="travel">${icon('plane', 'sm')}<div class="grow"><div class="t">Travel or vacation</div><div class="s">Light running or a complete break</div></div>${icon('chevR', 'sm chev')}</button>
       <button class="list-item" data-adj="conflict">${icon('swap', 'sm')}<div class="grow"><div class="t">My schedule changed</div><div class="s">Different running days or time available</div></div>${icon('chevR', 'sm chev')}</button>
@@ -59,6 +60,7 @@ export function openAdjust() {
 const dateRange = (start, end) => `<div class="input-group"><label class="field grow"><span class="lbl">From</span><input class="input" type="date" data-f="start" value="${start}"></label><label class="field grow"><span class="lbl">To</span><input class="input" type="date" data-f="end" value="${end}"></label></div>`;
 
 const FLOWS = {
+  async returning() { (await import('./return.js')).openReturn({ manual: true }); },
   missed() {
     const today = todayISO();
     const s = openSheet(`

@@ -11,6 +11,7 @@ import { analyzeTrends, effectivePaces, recommendFromCheckin, assessmentDue, eva
 import { validateBackup } from '../js/core/migrate.js';
 import { planReschedule, applyUpdates, nextSuitableDay, isDemanding } from '../js/engine/reschedule.js';
 import { paceToSpeed, speedToPace, roundSpeed, stepSpeed, distanceFromLog, speedStatus, convertSpeed } from '../js/engine/treadmill.js';
+import { lastRunGap, baseFitnessLoss, assessBreak, breakAdjustments, BREAK_MIN_DAYS } from '../js/engine/detraining.js';
 import { withSpeedEdits, originalActivity, currentEdits, recordedSpeed, canEditSpeeds, averageSpeed, distanceAt } from '../js/engine/speed-edit.js';
 
 let pass = 0, fail = 0;
@@ -47,6 +48,8 @@ function invariants(plan, workouts, inp) {
   const vols = plan.summary.weekVols;
   plan.weeks.forEach((wk, i) => {
     if (i === 0 || wk.type !== 'standard' || plan.weeks[i - 1].type !== 'standard' || plan.weeks[i - 1].recovery || wk.recovery || i === 1) return;
+    // returning to volume you've already run (rebuild after a break) may step up faster, but ≤ ~35 %
+    if (wk.rebuild != null || plan.weeks[i - 1].rebuild != null) { ok(vols[i] <= vols[i - 1] * 1.35 + 1500, `rebuild week ${i + 1} jump ${vols[i - 1]} → ${vols[i]}`); return; }
     ok(vols[i] <= vols[i - 1] * 1.13 + 1500, `week ${i + 1} jump ${vols[i - 1]} → ${vols[i]}`);
   });
   // max one run per day
@@ -666,6 +669,68 @@ console.log('\nTreadmill interval speed editing');
   });
   const st = stepSpeed({ kind: 'work', zone: 'interval', targetPace: tp8 }, { unit: 'mph' });
   t('recommended speed keeps the exact (unrounded) value for the prescribed pace', () => ok(Math.abs(st.exact - 7.5) < 0.05 && st.target === 7.5 && st.pace));
+}
+
+
+console.log('\nReturn from a long break');
+{
+  t('fitness loss follows the time-off curve (≈0 ≤5 d, ≈7 % at 4 wk, ≈12.5 % at 8 wk, ≤20 %)', () => {
+    ok(baseFitnessLoss(5) === 0); near(baseFitnessLoss(28), 0.069, 0.002); near(baseFitnessLoss(56), 0.125, 0.002); ok(baseFitnessLoss(400) === 0.2);
+    for (let d = 1; d < 200; d++) ok(baseFitnessLoss(d + 1) >= baseFitnessLoss(d), 'not monotonic');
+  });
+  t('gap counts from the last run, never from before the plan was activated', () => {
+    const g = lastRunGap({ activities: [{ date: '2026-10-01', duration: 1800, type: 'easy' }, { date: '2026-11-01', duration: 1500, type: 'strength' }], workouts: [], plan: { activatedAt: '2026-09-01T10:00:00Z' }, today: TODAY });
+    ok(g.lastRun === '2026-10-01' && g.days === 53, JSON.stringify(g));
+    const n = lastRunGap({ activities: [], workouts: [], plan: { activatedAt: '2026-11-20T08:00:00Z' }, today: TODAY });
+    ok(n.days === 3 && n.lastRun === null);
+  });
+  t('under a week: no adjustment', () => ok(!assessBreak({ days: BREAK_MIN_DAYS - 1, vdot: 45, today: TODAY }).needed));
+  const r30 = assessBreak({ days: 30, reason: 'busy', activity: 'none', vdot: 45, today: TODAY });
+  t('30 days, no exercise → ~7 % lower VDOT, 3-week ramp, 2 weeks easy-only', () => {
+    near(r30.loss, 0.073, 0.003); near(r30.vdotAfter, 41.7, 0.15); ok(r30.ramp.join() === '0.5,0.7,0.8' || r30.ramp.join() === '0.5,0.6,0.8' || r30.ramp.length === 3, r30.ramp.join()); ok(r30.easyDays === 14);
+  });
+  t('staying active reduces the loss and shortens the rebuild', () => {
+    const act = assessBreak({ days: 30, activity: 'regular', vdot: 45, today: TODAY });
+    ok(act.loss < r30.loss * 0.6 && act.ramp.length < r30.ramp.length);
+  });
+  t('injury/illness or feeling rusty → longer, gentler rebuild and a medical caution', () => {
+    const inj = assessBreak({ days: 30, reason: 'injury', vdot: 45, today: TODAY });
+    ok(inj.ramp.length === r30.ramp.length + 1 && inj.easyDays === 21 && inj.warnings.length);
+  });
+  t('effort-based plans (no VDOT) still get the volume rebuild', () => { const e = assessBreak({ days: 40, vdot: null, today: TODAY }); ok(e.needed && e.vdotAfter === null && e.ramp.length >= 3); });
+  t('race inside the rebuild window is flagged', () => ok(!!assessBreak({ days: 30, vdot: 45, today: TODAY, raceDate: addDays(TODAY, 20) }).raceNote));
+  t('loss is capped and VDOT never drops below a floor', () => { const x = assessBreak({ days: 300, reason: 'illness', vdot: 30, today: TODAY }); ok(x.loss <= 0.2 && x.vdotAfter >= 20); });
+
+  // Plan started 8 weeks ago; last run 30 days ago; return today.
+  const start = addDays(TODAY, -56);
+  const inp = base({ startDate: start });
+  const normal = generatePlan(inp, { planId: 'p', today: TODAY });
+  const adj = breakAdjustments(r30, { today: TODAY, gapStart: addDays(TODAY, -30) });
+  const back = generatePlan({ ...inp, adjustments: adj }, { planId: 'p', today: TODAY });
+  const weekOf = (pl, d) => pl.plan.weeks.find((w) => w.start <= d && w.end >= d);
+  const runVol = (pl, wk) => pl.workouts.filter((w) => isRun(w) && w.week === wk.index && w.date >= TODAY).reduce((a, w) => a + w.estDistance, 0);
+  const preBreak = weekOf(normal, addDays(TODAY, -35));
+  t('rebuild weeks are well below the volume the plan would otherwise prescribe', () => {
+    const w0n = weekOf(normal, addDays(TODAY, 7)), w0b = weekOf(back, addDays(TODAY, 7));
+    ok(runVol(back, w0b) < runVol(normal, w0n) * 0.85, `${runVol(back, w0b)} vs ${runVol(normal, w0n)}`);
+  });
+  t('volume steps up week by week through the rebuild', () => {
+    const v = [0, 7, 14].map((k) => runVol(back, weekOf(back, addDays(TODAY, k))));
+    ok(v[0] <= v[1] * 1.05 && v[1] <= v[2] * 1.05, v.join(' → '));
+  });
+  t('progression is frozen during the break (rebuild is based on pre-break volume)', () => {
+    const wk = weekOf(back, addDays(TODAY, 7));
+    ok(wk.rebuild != null && runVol(back, wk) <= (preBreak.targetDist || runVol(normal, preBreak)) * 0.9 + 3000, `${runVol(back, wk)} vs pre ${preBreak.targetDist}`);
+  });
+  t('no hard sessions during the easy-only period', () => {
+    const early = back.workouts.filter((w) => isRun(w) && w.date >= TODAY && w.date < addDays(TODAY, r30.easyDays));
+    ok(early.length && early.every((w) => !isHard(w) && !['tempo', 'intervals', 'threshold', 'timetrial'].includes(w.type)), early.map((w) => w.type).join());
+  });
+  t('normal training resumes after the rebuild', () => {
+    const after = back.workouts.filter((w) => isRun(w) && w.date >= addDays(TODAY, 35) && w.date < addDays(TODAY, 63));
+    ok(after.some((w) => isHard(w)));
+  });
+  t('plan invariants still hold with a return adjustment', () => invariants(back.plan, back.workouts, { ...inp }));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
