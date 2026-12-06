@@ -197,6 +197,8 @@ export async function removeAdjustment(id) {
 }
 
 export async function holdVolume() {
+  const next = addDays(startOfWeek(todayISO()), 7);
+  if ((store.state.plan?.inputs?.adjustments || []).some((a) => a.type === 'hold' && a.start === next)) { toast('Next week’s volume is already held'); return; }
   await applyAdjustment({ id: newId(), type: 'hold', start: addDays(startOfWeek(todayISO()), 7), note: 'Coach suggestion' }, null, 'Volume held next week');
 }
 

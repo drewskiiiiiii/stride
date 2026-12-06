@@ -797,5 +797,20 @@ console.log('\nFartlek tuning');
   });
 }
 
+
+console.log('\nCoach insights');
+{
+  const { buildInsights } = await import('../js/ui/insights.js');
+  const { startOfWeek } = await import('../js/core/dates.js');
+  const today = '2026-12-06';
+  const workouts = [1, 2, 3, 4, 5].map((i) => ({ id: 'w' + i, date: addDays(today, -i), type: 'easy', status: 'planned', estDistance: 8000, estDuration: 2700 }));
+  const ins = (adj) => buildInsights({ workouts, activities: [], today, plan: { inputs: { adjustments: adj }, weeks: [] } });
+  t('“Hold the training load?” offers the hold, then confirms it once applied (no repeat button)', () => {
+    ok(ins([]).some((x) => x.title === 'Hold the training load?' && x.action?.id === 'hold-volume'));
+    const after = ins([{ type: 'hold', start: addDays(startOfWeek(today), 7) }]);
+    ok(after.some((x) => x.title === 'Training load held' && !x.action) && !after.some((x) => x.title === 'Hold the training load?'));
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

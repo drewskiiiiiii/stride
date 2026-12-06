@@ -49,7 +49,10 @@ export function buildInsights({ plan, workouts, activities, today, checkins = {}
 
   // workload — struggling
   const wl = workloadCheck(workouts, activities, today);
-  if (wl.struggling) out.push({ kind: 'warn', icon: 'alert', title: 'Hold the training load?', body: 'You have been missing sessions or rating effort high. Holding volume steady next week lets your body catch up without losing fitness.', action: { label: 'Hold volume next week', id: 'hold-volume' } });
+  const wk0 = startOfWeek(today);
+  const held = (plan?.inputs?.adjustments || []).some((a) => a.type === 'hold' && a.start >= wk0 && a.start <= addDays(wk0, 13));
+  if (wl.struggling && held) out.push({ kind: 'info', icon: 'check', title: 'Training load held', body: 'Next week’s volume stays at this week’s level instead of increasing, so your body can catch up. Normal progression resumes the week after.' });
+  else if (wl.struggling) out.push({ kind: 'warn', icon: 'alert', title: 'Hold the training load?', body: 'You have been missing sessions or rating effort high. Holding volume steady next week lets your body catch up without losing fitness.', action: { label: 'Hold volume next week', id: 'hold-volume' } });
 
   // multi-workout trends (pace suggestions themselves are shown as a coach card)
   try {
