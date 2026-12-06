@@ -53,6 +53,13 @@ export function createSession(workout, opts) {
  * Record the speed the user has set on the treadmill. Never called automatically —
  * the app only recommends; the user confirms every change.
  */
+/** Speed a segment will start at: its target, shifted by any adjustment the runner made to the same kind of segment earlier in this workout. */
+export function plannedSpeed(s, st) {
+  if (!st?.speed) return null;
+  const a = s.tm?.adj?.[`${st.kind}:${st.zone}`] || 0;
+  return roundSpeed(Math.max(1, st.speed.target + a));
+}
+
 export function setTreadmillSpeed(s, now, speed) {
   if (!s.tm) return [];
   const v = roundSpeed(Math.max(0, speed));
@@ -62,6 +69,8 @@ export function setTreadmillSpeed(s, now, speed) {
   if (last && Math.abs(last.at - at) < 1) s.tm.speedLog[s.tm.speedLog.length - 1] = entry; else s.tm.speedLog.push(entry);
   s.tm.selected = v;
   s.tm.changes.push({ at, speed: v, step: s.stepIndex });
+  const cur = currentStep(s);
+  if (s.startedAt != null && cur?.speed) (s.tm.adj ||= {})[`${cur.kind}:${cur.zone}`] = roundSpeed(v - cur.speed.target);
   s.tm.stepChangeIdx = s.stepIndex;
   s.tm.lastChangeWall = now;
   syncTreadmill(s, now);
@@ -147,13 +156,14 @@ function advance(s, now, { skipped = false, exactMs = null } = {}) {
   s.stepStartDist = s.distance;
   s.stepIndex++;
   if (s.stepIndex >= s.steps.length) return finish(s, now, { lapClosed: true });
-  const ns = s.steps[s.stepIndex].speed;
-  if (s.tm && ns && Math.abs(ns.target - (s.tm.selected ?? -1)) >= 0.05) {
+  const want = s.tm ? plannedSpeed(s, s.steps[s.stepIndex]) : null;
+  if (s.tm) s.tm.before = s.tm.selected;
+  if (want != null && Math.abs(want - (s.tm.selected ?? -1)) >= 0.05) {
     // Treadmill follows the workout: switch to the segment's target at its exact start (also during catch-up).
     const at = s.stepStartElapsed;
-    s.tm.speedLog.push({ at, mps: speedToMps(ns.target, s.tm.unit), speed: ns.target });
-    s.tm.selected = ns.target;
-    s.tm.changes.push({ at, speed: ns.target, step: s.stepIndex, auto: true });
+    s.tm.speedLog.push({ at, mps: speedToMps(want, s.tm.unit), speed: want });
+    s.tm.selected = want;
+    s.tm.changes.push({ at, speed: want, step: s.stepIndex, auto: true });
     s.tm.stepChangeIdx = s.stepIndex;
   }
   return [{ type: 'step', step: currentStep(s), prev: s.steps[s.stepIndex - 1] }];

@@ -178,6 +178,18 @@ export function fartlek(ctx, reps, onSec, offSec) {
   };
 }
 
+/** How hard fartlek surges are, and what floats are. Applied when a fartlek is shown or started. */
+export const FARTLEK_SURGE = { strong: 'fartlekOn', moderate: 'marathon', relaxed: 'steady' };
+export const FARTLEK_FLOAT = { jog: 'easy', slow: 'recovery', walk: 'walk' };
+export function tuneFartlek(w, { surge = 'strong', float = 'jog' } = {}) {
+  if (w?.type !== 'fartlek' || (surge === 'strong' && float === 'jog')) return w;
+  const map = (st) => st.repeat ? { ...st, steps: st.steps.map(map) }
+    : st.kind === 'work' && st.zone === 'fartlekOn' ? { ...st, zone: FARTLEK_SURGE[surge] || 'fartlekOn' }
+    : st.kind === 'recover' && st.label === 'Float' ? { ...st, zone: FARTLEK_FLOAT[float] || 'easy', label: float === 'walk' ? 'Walk' : 'Float', cue: float === 'walk' ? 'Walk briskly and let your breathing settle.' : st.cue }
+    : st;
+  return { ...w, steps: w.steps.map(map), tips: float === 'walk' ? [w.tips[0], 'Walking floats are fine — start each surge smoothly from the walk.'] : w.tips };
+}
+
 export function hills(ctx, reps, sec) {
   sec = Math.max(30, Math.round(sec / 15) * 15);
   return {

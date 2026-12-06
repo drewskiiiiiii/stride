@@ -761,5 +761,41 @@ console.log('\nSpotify playlist prompt');
   });
 }
 
+
+console.log('\nFartlek tuning');
+{
+  const { fartlek, tuneFartlek } = await import('../js/engine/workouts.js');
+  const fk = fartlek({ paces: trainingPaces(40) }, 6, 60, 60);
+  const zones = (w, k) => flattenSteps(w.steps).filter((x) => x.kind === k).map((x) => x.zone);
+  t('defaults leave the fartlek unchanged', () => ok(tuneFartlek(fk, {}) === fk));
+  t('moderate surges use marathon pace; walk floats are walking', () => {
+    const w = tuneFartlek(fk, { surge: 'moderate', float: 'walk' });
+    ok(zones(w, 'work').every((z) => z === 'marathon') && zones(w, 'recover').every((z) => z === 'walk'));
+    ok(flattenSteps(w.steps).filter((x) => x.kind === 'recover').every((x) => x.label === 'Walk'));
+    ok(zones(fk, 'work').every((z) => z === 'fartlekOn'), 'original workout mutated');
+  });
+  t('easier settings give slower treadmill speeds', () => {
+    const sp = (w) => WS.createSession(w, { mode: 'treadmill', paces: trainingPaces(40), now: 0, speedUnit: 'mph' }).steps;
+    const a = sp(fk), b = sp(tuneFartlek(fk, { surge: 'relaxed', float: 'walk' }));
+    const surgeA = a.find((x) => x.kind === 'work').speed.target, surgeB = b.find((x) => x.kind === 'work').speed.target;
+    const floatB = b.find((x) => x.kind === 'recover').speed.target;
+    ok(surgeB < surgeA - 0.3 && floatB <= 4, `${surgeA} → ${surgeB}, float ${floatB}`);
+  });
+  t('slowing one surge carries to later surges (and floats keep their own speed)', () => {
+    const s = WS.createSession(fk, { mode: 'treadmill', paces: trainingPaces(40), now: 0, speedUnit: 'mph' });
+    WS.setTreadmillSpeed(s, 0, s.steps[0].speed.target); WS.start(s, 0);
+    const surgeIdx = s.steps.findIndex((x) => x.kind === 'work');
+    let t0 = 0; for (let i = 0; i < surgeIdx; i++) t0 += s.steps[i].value * 1000;
+    WS.tick(s, t0 + 500); ok(s.stepIndex === surgeIdx);
+    const tgt = s.steps[surgeIdx].speed.target;
+    WS.setTreadmillSpeed(s, t0 + 10_000, tgt - 0.8); // runner can't hold it
+    WS.tick(s, t0 + 60_500); // float
+    ok(s.tm.selected === s.steps[surgeIdx + 1].speed.target, 'float changed by surge adjustment');
+    WS.tick(s, t0 + 120_500); // next surge
+    ok(Math.abs(s.tm.selected - (tgt - 0.8)) < 0.01, `next surge ${s.tm.selected} vs ${tgt - 0.8}`);
+    ok(WS.plannedSpeed(s, s.steps[surgeIdx + 2]) === s.tm.selected);
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

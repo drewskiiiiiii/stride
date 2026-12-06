@@ -12,13 +12,15 @@ import { vdotFromRace } from '../engine/vdot.js';
 import { renderSteps, structureBar, workoutLine, typeColor, typeLabel, mainTarget, statusLabel, showSpeeds, speedUnit, mainZone, isEffortBased } from './format.js';
 import { prefs } from '../core/storage.js';
 import { playlistPrompt } from '../engine/playlist.js';
+import { tuneFartlek } from '../engine/workouts.js';
 import { showSummary, openMissed, showEvaluation } from './coach.js';
 
 const today = () => todayISO();
 
 export function openWorkout(id) {
-  const w = store.workout(id);
-  if (!w) return;
+  const w0 = store.workout(id);
+  if (!w0) return;
+  const w = tuneFartlek(w0, { surge: prefs.get().fartlekSurge, float: prefs.get().fartlekFloat });
   const plan = store.state.plan;
   const profile = store.state.profile;
   const st = effectiveStatus(w, today());
@@ -48,6 +50,11 @@ export function openWorkout(id) {
     <p style="color:var(--text-2);margin:14px 0">${esc(w.purpose || '')}</p>
     ${act ? `<div class="card flat" style="margin-bottom:14px"><div class="row between"><b>Your result</b><button class="link-btn" data-view-activity="${act.id}">Details</button></div>
       <div class="metrics" style="margin:10px 0 0"><div class="metric sm"><div class="v">${fmtDist(act.distance)}</div><div class="l">Distance</div></div><div class="metric sm"><div class="v">${fmtDuration(act.duration)}</div><div class="l">Time</div></div><div class="metric sm"><div class="v">${act.avgPace ? fmtPace(act.avgPace) : '—'}</div><div class="l">Avg pace</div></div>${act.rpe ? `<div class="metric sm"><div class="v">${act.rpe}</div><div class="l">RPE</div></div>` : ''}</div></div>` : ''}
+    ${w.type === 'fartlek' && st !== 'completed' ? `<div class="card flat" style="margin:0 0 14px"><div style="font-weight:680;margin-bottom:8px">Make surges easier?</div>
+      <div class="seg" style="margin-bottom:10px">${[['strong', 'Strong'], ['moderate', 'Moderate'], ['relaxed', 'Relaxed']].map(([k, l]) => `<button data-fk-surge="${k}" class="${(prefs.get().fartlekSurge || 'strong') === k ? 'sel' : ''}">${l}</button>`).join('')}</div>
+      <div style="font-weight:680;margin-bottom:8px">Floats</div>
+      <div class="seg">${[['jog', 'Easy jog'], ['slow', 'Slow jog'], ['walk', 'Walk']].map(([k, l]) => `<button data-fk-float="${k}" class="${(prefs.get().fartlekFloat || 'jog') === k ? 'sel' : ''}">${l}</button>`).join('')}</div>
+      <div class="tiny muted" style="margin-top:8px">Strong ≈ 10K effort · Moderate ≈ marathon effort · Relaxed ≈ steady running. Applies to all your fartleks; change it any time.</div></div>` : ''}
     ${w.steps?.length ? `<div class="row between" style="margin:6px 0 8px"><div class="upper muted">Workout structure</div>${isRun(w) ? `<div style="width:220px"><div class="seg"><button data-speedview="off" class="${showSpeeds(plan) ? '' : 'sel'}">Pace</button><button data-speedview="on" class="${showSpeeds(plan) ? 'sel' : ''}">+ Treadmill ${speedUnit() === 'mph' ? 'mph' : 'km/h'}</button></div></div>` : ''}</div>${renderSteps(w.steps, plan, profile)}` : ''}
     ${pl && st !== 'completed' ? `<div class="row between" style="margin:18px 0 8px"><div class="upper muted">Spotify playlist prompt</div><button class="link-btn" data-copy-playlist>${icon('copy', 'xs')} Copy</button></div><div class="card flat small" style="color:var(--text-2);line-height:1.5" data-playlist-text>${esc(pl)}</div><div class="tiny muted" style="margin-top:6px">Paste into Spotify → Create → AI Playlist. Change the music style in Profile → Music & Voice Coach.</div>` : ''}
     ${w.tips?.length ? `<div class="upper muted" style="margin:18px 0 8px">Coaching tips</div><ul class="tips">${w.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -69,6 +76,8 @@ export function openWorkout(id) {
   closeAllSheets();
   openSheet(html, { onMount: (el) => {
     el.querySelectorAll('[data-speedview]').forEach((b) => b.onclick = () => { prefs.set({ showSpeeds: b.dataset.speedview }); openWorkout(id); });
+    el.querySelectorAll('[data-fk-surge]').forEach((b) => b.onclick = () => { prefs.set({ fartlekSurge: b.dataset.fkSurge }); openWorkout(id); });
+    el.querySelectorAll('[data-fk-float]').forEach((b) => b.onclick = () => { prefs.set({ fartlekFloat: b.dataset.fkFloat }); openWorkout(id); });
     const cp = el.querySelector('[data-copy-playlist]');
     if (cp) cp.onclick = async () => {
       try { await navigator.clipboard.writeText(pl); toast('Playlist prompt copied — paste it into Spotify'); }

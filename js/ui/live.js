@@ -16,6 +16,7 @@ import { isRun } from '../engine/workout-utils.js';
 import { offerVdotUpdate } from './actions.js';
 import { showEvaluation } from './coach.js';
 import { openSpeedEditor, treadmillLapTable } from './speed-edit.js';
+import { tuneFartlek } from '../engine/workouts.js';
 import { withSpeedEdits, currentEdits, canEditSpeeds } from '../engine/speed-edit.js';
 
 let S = null;          // active session
@@ -191,7 +192,8 @@ function speedSay(v) { return `${fmtSpeed(v)} ${speedWords(S.tm.unit)}`; }
 const stepNoun = (st) => ({ warmup: 'your warm-up', cooldown: 'your cool-down', recover: 'recovery', walk: 'this walk', steady: 'this run' }[st.kind] || (st.zone === 'tempo' || st.zone === 'threshold' ? 'this tempo interval' : st.zone === 'hill' ? 'this hill repeat' : 'this interval'));
 function tmInstruction(st, { first = false } = {}) {
   if (!st?.speed) return '';
-  const tgt = st.speed.target, sel = S.tm.selected;
+  // the speed has already switched at the segment start: compare the new speed with the previous one
+  const tgt = first ? st.speed.target : S.tm.selected ?? st.speed.target, sel = S.tm.before;
   const incl = st.speed.incline >= 5 ? ` and set the incline to ${st.speed.incline} percent` : '';
   if (first || sel == null) return st.kind === 'warmup' ? `Your warm-up pace is ${speedSay(tgt)}.` : `Target speed is ${speedSay(tgt)}${incl}.`;
   if (tgt > sel + 0.05) return `Increase the treadmill to ${speedSay(tgt)} for ${stepNoun(st)}${incl}.`;
@@ -225,13 +227,14 @@ export function startLive(workoutId, exitCb) {
     return;
   }
   if (existing && existing.workoutId === workoutId && existing.status !== 'finished') { resumeLive(exitCb); return; }
-  const w = store.workout(workoutId);
+  let w = store.workout(workoutId);
   if (!w) { toast('Workout not found'); return; }
   const plan = store.state.plan;
   const supp = w.type === 'strength' || w.type === 'mobility';
   const outdoors = plan?.inputs?.prefs?.outdoors !== false;
   const tmPref = plan?.inputs?.prefs?.treadmill && !outdoors;
   const mode = supp ? 'timer' : tmPref ? 'treadmill' : gps.supported && gps.secure && outdoors ? 'gps' : 'timer';
+  w = tuneFartlek(w, { surge: prefs.get().fartlekSurge, float: prefs.get().fartlekFloat });
   S = WS.createSession(w, { mode, paces: plan?.paces, assumedEasy: plan?.assumedEasy || 420, now: now(), speedUnit: speedUnit() });
   S.date = todayISO();
   S.supp = supp;
@@ -378,7 +381,7 @@ function renderReady() {
   root.querySelector('[data-l="close"]').onclick = () => { sessionStore.clear(); unmount(); onExit && onExit(); };
   root.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => {
     const w2 = store.workout(S.workoutId);
-    S = WS.createSession(w2, { mode: b.dataset.mode, paces: plan?.paces, assumedEasy: plan?.assumedEasy || 420, now: now(), speedUnit: speedUnit() });
+    S = WS.createSession(tuneFartlek(w2, { surge: prefs.get().fartlekSurge, float: prefs.get().fartlekFloat }), { mode: b.dataset.mode, paces: plan?.paces, assumedEasy: plan?.assumedEasy || 420, now: now(), speedUnit: speedUnit() });
     S.date = todayISO(); S.supp = w2.type === 'strength' || w2.type === 'mobility'; applyCuePrefs(S); persist(true); renderReady();
   });
   if (S.mode === 'gps') { startGps(); }
@@ -684,7 +687,7 @@ function handle(events, { quietCatchUp = false } = {}) {
       // Only announce the latest step if several were skipped while backgrounded
       audio.beep({ freq: 990, dur: 0.3 }); audio.vibrate([200, 80, 200]);
       // Fartlek is run by feel: just say surge / ease off (plus the treadmill speed when on a treadmill).
-      const fk = FARTLEK() && (e.step.kind === 'work' ? `Surge${e.step.workTotal > 1 ? ` ${e.step.workIndex} of ${e.step.workTotal}` : ''}.` : e.step.kind === 'recover' ? 'Ease off.' : null);
+      const fk = FARTLEK() && (e.step.kind === 'work' ? `Surge${e.step.workTotal > 1 ? ` ${e.step.workIndex} of ${e.step.workTotal}` : ''}.` : e.step.kind === 'recover' ? (e.step.zone === 'walk' ? 'Walk.' : 'Ease off.') : null);
       const base = fk || stepSpeech(e.step, e.prev);
       const speech = TM() ? `${base.replace(/Increase your pace\.\s*/, '').replace(/Target \d.*?per (mile|kilometre)\./, '').trim()} ${p.tmSpeakTarget ? tmInstruction(e.step) : ''}` : base;
       audio.say((quietCatchUp && steps.length > 1 ? 'Catching up. ' : '') + speech, { cat: 'transitions', prio: 3 });
@@ -694,7 +697,7 @@ function handle(events, { quietCatchUp = false } = {}) {
     const minimal = p.cueLevel === 'minimal' || FARTLEK();
     if (e.type === 'tmPre' && p.tmReminders && !minimal && !quietCatchUp && e.next?.speed) {
       const n = e.next;
-      audio.say(n.zone === 'stride' ? `Strides begin in ${e.seconds} seconds. Target speed is about ${speedSay(n.speed.target)}.` : n.kind === 'work' ? `Your next interval begins in ${e.seconds} seconds. Target speed is ${speedSay(n.speed.target)}.` : `In ${e.seconds} seconds, ${n.label.toLowerCase()} at ${speedSay(n.speed.target)}.`, { cat: 'transitions', prio: 2 });
+      audio.say(n.zone === 'stride' ? `Strides begin in ${e.seconds} seconds. Target speed is about ${speedSay(WS.plannedSpeed(S, n))}.` : n.kind === 'work' ? `Your next interval begins in ${e.seconds} seconds. Target speed is ${speedSay(WS.plannedSpeed(S, n))}.` : `In ${e.seconds} seconds, ${n.label.toLowerCase()} at ${speedSay(WS.plannedSpeed(S, n))}.`, { cat: 'transitions', prio: 2 });
     }
     if (e.type === 'tmReminder' && p.tmReminders && !minimal && !quietCatchUp) {
       audio.say(`You're at ${speedSay(e.selected)}. ${e.selected < e.step.speed.low ? 'Increase' : 'Reduce'} to ${fmtSpeed(e.step.speed.target)} for ${stepNoun(e.step)}.`, { cat: 'pace', prio: 2 });
