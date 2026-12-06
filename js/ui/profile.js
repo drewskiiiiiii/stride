@@ -100,6 +100,7 @@ export function renderProfile() {
       ${tog('paceAlerts', p.paceAlerts, 'Pace alerts', 'Speak up when you drift outside your target (GPS)')}
       ${tog('vibration', p.vibration, 'Vibration', audio.vibrateSupported ? 'Haptic feedback on phase changes' : 'Not supported on this device (iPhone Safari has no web vibration)', !audio.vibrateSupported)}
       ${tog('keepAwake', p.keepAwake, 'Keep screen on during workouts', wake.supported ? 'Recommended — browsers pause timers and GPS when the screen locks' : 'Wake Lock not supported in this browser')}
+      <label class="setting"><div class="grow"><div class="t">Playlist music style</div><div class="s">Used in each run’s Spotify playlist prompt</div><input class="input" style="margin-top:8px" data-pref-text="playlistGenres" value="${esc(p.playlistGenres || '')}" placeholder="e.g. high-energy Hip-Hop and Rock" maxlength="80"></div></label>
       <div class="setting"><div class="grow"><div class="t">Voice speed</div></div><input type="range" min="0.7" max="1.3" step="0.05" value="${p.voiceRate}" data-pref-range="voiceRate" style="width:150px"></div>
       <div class="setting"><div class="grow"><div class="t">Cue volume</div></div><input type="range" min="0.2" max="1" step="0.05" value="${p.volume}" data-pref-range="volume" style="width:150px"></div>
     </div>
@@ -126,7 +127,7 @@ export function renderProfile() {
         <dt>Installed as app</dt><dd>${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'Yes' : 'No'}</dd>
         <dt>GPS</dt><dd>${gps.supported ? (gps.secure ? 'Available' : 'Needs HTTPS') : 'Unavailable'}</dd>
         <dt>Storage</dt><dd data-di="storage">—</dd>
-        <dt>Version</dt><dd>2.7.0 · data v2</dd>
+        <dt>Version</dt><dd>2.8.0 · data v2</dd>
       </dl>
       ${!(matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? `<div class="notice" style="margin-top:12px">${icon('download', 'sm')}<div><b>Install Stride:</b> on iPhone tap <b>Share → Add to Home Screen</b> in Safari. On Android tap <b>⋮ → Install app</b> in Chrome.${window.__installPrompt ? ' <button class="btn sm" data-action="install">Install now</button>' : ''}</div></div>` : ''}
     </div>
@@ -156,6 +157,7 @@ export async function mountProfileInfo(root) {
     if (k === 'voice' && !el.checked) audio.stop();
     toast('Saved');
   });
+  root.querySelectorAll('[data-pref-text]').forEach((el) => el.onchange = () => { prefs.set({ [el.dataset.prefText]: el.value.trim() }); toast('Saved'); });
   root.querySelectorAll('[data-pref-range]').forEach((el) => el.onchange = () => { prefs.set({ [el.dataset.prefRange]: Number(el.value) }); });
   root.querySelectorAll('[data-pref-select]').forEach((el) => el.onchange = () => { prefs.set({ [el.dataset.prefSelect]: Number(el.value) }); toast('Saved'); });
   const file = root.querySelector('[data-import-file]');

@@ -50,6 +50,7 @@ const P = {
   intervals: '<path d="M3 17h3V9h3v8h3V5h3v12h3v-6h3"/>',
   fartlek: '<path d="M2 12h3l3-6 4 12 3-8 2 2h5"/>',
   recovery: '<path d="M12 21c-5-3-8-6.5-8-10.5a8 8 0 0 1 16 0c0 4-3 7.5-8 10.5z"/><path d="M12 8v6M9 11h6"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
   wifiOff: '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01M3 3l18 18"/>',
   log: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6M9 9h2"/>',

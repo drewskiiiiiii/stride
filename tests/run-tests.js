@@ -11,6 +11,7 @@ import { analyzeTrends, effectivePaces, recommendFromCheckin, assessmentDue, eva
 import { validateBackup } from '../js/core/migrate.js';
 import { planReschedule, applyUpdates, nextSuitableDay, isDemanding } from '../js/engine/reschedule.js';
 import { paceToSpeed, speedToPace, roundSpeed, stepSpeed, distanceFromLog, speedStatus, convertSpeed } from '../js/engine/treadmill.js';
+import { playlistPrompt } from '../js/engine/playlist.js';
 import { lastRunGap, baseFitnessLoss, assessBreak, breakAdjustments, BREAK_MIN_DAYS } from '../js/engine/detraining.js';
 import { withSpeedEdits, originalActivity, currentEdits, recordedSpeed, canEditSpeeds, averageSpeed, distanceAt } from '../js/engine/speed-edit.js';
 
@@ -731,6 +732,21 @@ console.log('\nReturn from a long break');
     ok(after.some((w) => isHard(w)));
   });
   t('plan invariants still hold with a return adjustment', () => invariants(back.plan, back.workouts, { ...inp }));
+}
+
+
+console.log('\nSpotify playlist prompt');
+{
+  const p = playlistPrompt({ type: 'intervals', title: '6 × 800 m', estDuration: 48 * 60 });
+  t('interval run matches the user’s template wording exactly', () => ok(p === 'I am going for a run. Build me a playlist of music to accompany & guide me. Make the music choice a mix of my favourite songs and new discoveries, but make it high-energy Hip-Hop and Rock. I want to run for 50 minutes. Make it an interval run. The tempo should be around 175 BPM, matched to my running pace.', p));
+  t('easy runs are slower BPM than reps; strides variant named', () => {
+    const e = playlistPrompt({ type: 'easy', title: 'Easy Run', estDuration: 1800 }), r = playlistPrompt({ type: 'reps', estDuration: 1800 }), s2 = playlistPrompt({ type: 'easy', title: 'Easy Run + Strides', estDuration: 1800 });
+    ok(/155 BPM/.test(e) && /180 BPM/.test(r) && /strides/.test(s2) && /30 minutes/.test(e));
+  });
+  t('custom music style is used; non-runs get no prompt', () => {
+    ok(/make it Metal and Drum & Bass\./.test(playlistPrompt({ type: 'long', estDuration: 5700 }, { genres: 'Metal and Drum & Bass' })));
+    ok(playlistPrompt({ type: 'strength' }) === null && playlistPrompt({ type: 'mobility' }) === null && playlistPrompt({ type: 'rest' }) === null);
+  });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
