@@ -3,10 +3,10 @@
 const EX = [
   // id, name, focus, equipment needed (any of), level, prescription, cue
   { id: 'squat', name: 'Bodyweight squat', focus: 'lower', equip: ['none'], level: 1, reps: 12, cue: 'Sit back, chest tall, knees track over toes.' },
-  { id: 'goblet', name: 'Goblet squat', focus: 'lower', equip: ['dumbbells', 'kettlebell'], level: 1, reps: 10, cue: 'Hold the weight at your chest, sit between your heels.' },
-  { id: 'backsquat', name: 'Barbell back squat', focus: 'lower', equip: ['gym'], level: 2, reps: 6, cue: 'Brace, controlled descent, drive up through mid-foot.' },
+  { id: 'goblet', name: 'Goblet squat', focus: 'lower', equip: ['dumbbells', 'kettlebell'], level: 1, reps: 10, heavy: 6, cue: 'Hold the weight at your chest, sit between your heels.' },
+  { id: 'backsquat', name: 'Barbell back squat', focus: 'lower', equip: ['gym'], level: 2, reps: 6, heavy: 5, cue: 'Brace, controlled descent, drive up through mid-foot.' },
   { id: 'rdl-bw', name: 'Single-leg hip hinge (bodyweight)', focus: 'single-leg', equip: ['none'], level: 1, reps: 8, perSide: true, cue: 'Hinge from the hip, long line from head to back heel.' },
-  { id: 'rdl', name: 'Romanian deadlift', focus: 'glute', equip: ['dumbbells', 'kettlebell', 'gym'], level: 1, reps: 10, cue: 'Soft knees, push hips back, flat back.' },
+  { id: 'rdl', name: 'Romanian deadlift', focus: 'glute', equip: ['dumbbells', 'kettlebell', 'gym'], level: 1, reps: 10, heavy: 6, cue: 'Soft knees, push hips back, flat back.' },
   { id: 'sl-rdl', name: 'Single-leg Romanian deadlift', focus: 'single-leg', equip: ['dumbbells', 'kettlebell'], level: 2, reps: 8, perSide: true, cue: 'Square hips, slow lowering, stand tall at the top.' },
   { id: 'split', name: 'Split squat', focus: 'single-leg', equip: ['none', 'dumbbells'], level: 1, reps: 10, perSide: true, cue: 'Drop the back knee straight down, front shin near vertical.' },
   { id: 'bulgarian', name: 'Bulgarian split squat', focus: 'single-leg', equip: ['none', 'dumbbells', 'kettlebell', 'gym'], level: 2, reps: 8, perSide: true, cue: 'Rear foot on a bench, control the descent.' },
@@ -14,7 +14,7 @@ const EX = [
   { id: 'lunge-rev', name: 'Reverse lunge', focus: 'single-leg', equip: ['none', 'dumbbells', 'kettlebell'], level: 1, reps: 10, perSide: true, cue: 'Step back softly, keep the torso upright.' },
   { id: 'bridge', name: 'Glute bridge', focus: 'glute', equip: ['none'], level: 1, reps: 15, cue: 'Squeeze glutes at the top, ribs down.' },
   { id: 'sl-bridge', name: 'Single-leg glute bridge', focus: 'glute', equip: ['none'], level: 2, reps: 10, perSide: true, cue: 'Keep hips level, pause at the top.' },
-  { id: 'hipthrust', name: 'Hip thrust', focus: 'glute', equip: ['dumbbells', 'gym'], level: 2, reps: 10, cue: 'Shoulders on a bench, chin tucked, full hip extension.' },
+  { id: 'hipthrust', name: 'Hip thrust', focus: 'glute', equip: ['dumbbells', 'gym'], level: 2, reps: 10, heavy: 6, cue: 'Shoulders on a bench, chin tucked, full hip extension.' },
   { id: 'monster', name: 'Banded lateral walk', focus: 'glute', equip: ['bands'], level: 1, reps: 12, perSide: true, cue: 'Band above knees, stay low, toes forward.' },
   { id: 'clam', name: 'Side-lying clamshell', focus: 'prevention', equip: ['none', 'bands'], level: 1, reps: 15, perSide: true, cue: 'Heels together, rotate the knee open without rolling back.' },
   { id: 'calf', name: 'Calf raise', focus: 'calf', equip: ['none', 'dumbbells'], level: 1, reps: 15, cue: 'Full range — slow 3-second lower.' },
@@ -28,7 +28,12 @@ const EX = [
   { id: 'copenhagen', name: 'Copenhagen plank (short lever)', focus: 'prevention', equip: ['none'], level: 2, hold: 20, perSide: true, cue: 'Top knee on a bench, lift hips — adductor strength.' },
   { id: 'sl-balance', name: 'Single-leg balance reach', focus: 'prevention', equip: ['none'], level: 1, reps: 8, perSide: true, cue: 'Reach forward, side and back while balancing.' },
   { id: 'tibialis', name: 'Tibialis raise', focus: 'prevention', equip: ['none'], level: 1, reps: 15, cue: 'Back against a wall, lift toes toward shins.' },
-  { id: 'pogo', name: 'Pogo hops', focus: 'calf', equip: ['none'], level: 2, reps: 20, cue: 'Quick, stiff ankles, minimal ground contact.' },
+  // Plyometrics: low reps, full recovery, quality landings (improve running economy — Blagrove 2018; Llanos-Lagos 2024)
+  { id: 'pogo', name: 'Pogo hops', focus: 'plyo', equip: ['none'], level: 1, reps: 15, cue: 'Quick, springy ankles, minimal ground contact.' },
+  { id: 'askip', name: 'A-skips', focus: 'plyo', equip: ['none'], level: 1, reps: 10, perSide: true, cue: 'Drive the knee up, snap the foot down under the hip.' },
+  { id: 'lathop', name: 'Lateral line hops', focus: 'plyo', equip: ['none'], level: 1, reps: 12, cue: 'Small, fast hops side to side over a line.' },
+  { id: 'squatjump', name: 'Squat jump', focus: 'plyo', equip: ['none'], level: 2, reps: 6, cue: 'Quarter squat, explode up, land softly and reset.' },
+  { id: 'bound', name: 'Alternate-leg bounds', focus: 'plyo', equip: ['none'], level: 2, reps: 6, perSide: true, cue: 'Long, powerful strides — stick each landing.' },
 ];
 
 const MOBILITY = [
@@ -46,10 +51,11 @@ const MOBILITY = [
   { id: 'quad', name: 'Side-lying quad stretch', sec: 40, perSide: true, cue: 'Knees together, gentle hip push.' },
 ];
 
-const FOCUS_ORDER = ['single-leg', 'glute', 'calf', 'core', 'lower', 'prevention', 'single-leg', 'core'];
+const FOCUS_ORDER = ['plyo', 'lower', 'single-leg', 'glute', 'calf', 'core', 'prevention', 'single-leg', 'core'];
 
 function eligible(ex, equipment, level) {
-  const eq = equipment && equipment.length ? equipment : ['none'];
+  let eq = equipment && equipment.length ? equipment : ['none'];
+  if (eq.includes('gym')) eq = [...eq, 'dumbbells', 'kettlebell', 'bands']; // a gym has these too
   const ok = ex.equip.some((e) => e === 'none' || eq.includes(e));
   return ok && ex.level <= level;
 }
@@ -65,32 +71,42 @@ export function buildStrengthSession(o) {
   const sets = o.light ? 1 : minutes <= 15 ? 2 : level === 1 ? 2 : 3;
   const restSec = 45;
   const pool = EX.filter((e) => eligible(e, o.equipment, level));
+  const heavyOK = level === 2 && (o.equipment || []).some((e) => ['dumbbells', 'kettlebell', 'gym'].includes(e)) && !o.light;
   const chosen = [];
   const rot = o.index || 0;
   for (let i = 0; chosen.length < nEx && i < FOCUS_ORDER.length * 2; i++) {
     const focus = FOCUS_ORDER[i % FOCUS_ORDER.length];
-    const opts = pool.filter((e) => e.focus === focus && !chosen.includes(e));
+    let opts = pool.filter((e) => e.focus === focus && !chosen.includes(e));
+    if (heavyOK && opts.some((e) => e.heavy)) opts = opts.filter((e) => e.heavy);
     if (!opts.length) continue;
     // prefer equipment-loaded versions, rotate deterministically
     opts.sort((a, b) => (b.equip.includes('none') ? 0 : 1) - (a.equip.includes('none') ? 0 : 1) || a.id.localeCompare(b.id));
     chosen.push(opts[(rot + i) % opts.length]);
   }
+  const restFor = (ex) => (ex.focus === 'plyo' ? 60 : heavyOK && ex.heavy ? 120 : restSec);
+  // longer rests for heavy/plyo sets: drop the last exercises (never the jumps) to fit the time
+  const exSec = (ex) => sets * ((ex.hold ? ex.hold * (ex.perSide ? 2 : 1) : ((heavyOK && ex.heavy) || ex.reps) * (ex.perSide ? 2 : 1) * 3) + restFor(ex));
+  while (chosen.length > 3 && 240 + chosen.reduce((t, ex) => t + exSec(ex), 0) > minutes * 60 * 1.05) chosen.pop();
   const steps = [{ kind: 'warmup', label: 'Warm-up: easy movement', measure: 'time', value: 240, zone: null, cue: 'March in place, leg swings, bodyweight squats — get warm.' }];
   const exercises = [];
+  // Heavy loads (≈80 %+ of max, 2 reps in reserve) for experienced runners with weights — the strength
+  // method that improves running economy; beginners build technique with moderate loads first.
   chosen.forEach((ex, idx) => {
-    const presc = ex.hold ? `${ex.hold}s hold${ex.perSide ? ' each side' : ''}` : `${ex.reps} reps${ex.perSide ? ' each side' : ''}`;
-    exercises.push({ name: ex.name, sets, presc, cue: ex.cue, focus: ex.focus });
+    const reps = heavyOK && ex.heavy ? ex.heavy : ex.reps;
+    const presc = ex.hold ? `${ex.hold}s hold${ex.perSide ? ' each side' : ''}` : `${reps} reps${ex.perSide ? ' each side' : ''}${heavyOK && ex.heavy ? ' · heavy' : ''}`;
+    const cue = heavyOK && ex.heavy ? `${ex.cue} Heavy: pick a weight you could lift only about 2 more times.` : ex.focus === 'plyo' ? `${ex.cue} Stop the set if landings get sloppy.` : ex.cue;
+    exercises.push({ name: ex.name, sets, presc, cue, focus: ex.focus });
     for (let s = 1; s <= sets; s++) {
       steps.push({
         kind: 'exercise', label: `${ex.name}`, detail: `Set ${s}/${sets} · ${presc}`,
         measure: ex.hold ? 'time' : 'manual', value: ex.hold ? ex.hold * (ex.perSide ? 2 : 1) + (ex.perSide ? 5 : 0) : null,
-        cue: ex.cue,
+        cue,
       });
       const last = idx === chosen.length - 1 && s === sets;
-      if (!last) steps.push({ kind: 'rest', label: 'Rest', measure: 'time', value: restSec, cue: '' });
+      if (!last) steps.push({ kind: 'rest', label: 'Rest', measure: 'time', value: restFor(ex), cue: '' });
     }
   });
-  const estSec = 240 + chosen.reduce((t, ex) => t + sets * ((ex.hold ? ex.hold * (ex.perSide ? 2 : 1) : (ex.reps * (ex.perSide ? 2 : 1)) * 3) + restSec), 0);
+  const estSec = 240 + chosen.reduce((t, ex) => t + exSec(ex), 0);
   return { steps, exercises, estSec };
 }
 

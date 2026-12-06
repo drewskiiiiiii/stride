@@ -128,6 +128,16 @@ const ACTIONS = {
   },
 };
 
+// Keyboard & screen-reader access for tappable cards that aren't <button>s (Today, Plan, Calendar…)
+const upgradeClickables = (root) => root.querySelectorAll?.('[data-action]:not(button):not(a):not(input):not(select):not([tabindex])').forEach((el) => {
+  if (!el.dataset.action) return;
+  el.setAttribute('role', 'button'); el.tabIndex = 0;
+});
+new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && (upgradeClickables(n), n.matches?.('[data-action]') && upgradeClickables(n.parentNode))))).observe(document.body, { childList: true, subtree: true });
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"][data-action]')) { e.preventDefault(); e.target.click(); }
+});
+
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (el && el.dataset.action && ACTIONS[el.dataset.action]) { e.preventDefault(); ACTIONS[el.dataset.action](el); return; }

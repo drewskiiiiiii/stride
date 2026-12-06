@@ -82,14 +82,21 @@ export function openSheet(html, { onMount, onClose, cls = '' } = {}) {
   const sh = document.createElement('div');
   sh.className = `sheet ${cls}`; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true');
   sh.innerHTML = `<div class="grab"></div>${html}`;
+  const prevFocus = document.activeElement;
   document.body.append(bd, sh);
   requestAnimationFrame(() => { bd.classList.add('show'); sh.classList.add('show'); });
+  // phone/browser Back closes the sheet instead of leaving the screen
+  try { history.pushState({ strideSheet: true }, ''); } catch { /* ignore */ }
+  let closed = false;
   const api = {
     el: sh,
     close: () => {
+      if (closed) return; closed = true;
       bd.classList.remove('show'); sh.classList.remove('show');
       setTimeout(() => { bd.remove(); sh.remove(); }, 300);
       const i = sheetStack.indexOf(api); if (i >= 0) sheetStack.splice(i, 1);
+      if (!api.fromPop && history.state?.strideSheet) { ignorePop++; history.back(); }
+      if (prevFocus?.isConnected) prevFocus.focus?.({ preventScroll: true });
       onClose && onClose();
     },
     set: (h) => { sh.innerHTML = `<div class="grab"></div>${h}`; onMount && onMount(sh, api); },
@@ -103,8 +110,18 @@ export function openSheet(html, { onMount, onClose, cls = '' } = {}) {
   sh.addEventListener('touchend', (e) => { if (y0 != null) { const dy = e.changedTouches[0].clientY - y0; sh.style.transform = ''; if (dy > 110) api.close(); } y0 = null; });
   sheetStack.push(api);
   onMount && onMount(sh, api);
+  sh.tabIndex = -1;
+  requestAnimationFrame(() => { if (!sh.contains(document.activeElement)) (sh.querySelector('h2') ? Object.assign(sh.querySelector('h2'), { tabIndex: -1 }) : sh).focus({ preventScroll: true }); });
   return api;
 }
+let ignorePop = 0;
+window.addEventListener('popstate', (e) => {
+  if (ignorePop) { ignorePop--; return; }
+  const t = topSheet();
+  if (t) { t.fromPop = true; t.close(); }
+  else if (e.state?.strideSheet) history.back(); // stale entry from a sheet closed by navigation
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && topSheet()) { e.preventDefault(); topSheet().close(); } });
 export function closeAllSheets() { [...sheetStack].forEach((s) => s.close()); }
 export function topSheet() { return sheetStack[sheetStack.length - 1]; }
 

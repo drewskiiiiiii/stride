@@ -41,7 +41,7 @@
 :root[data-theme='light'] {
   --bg: #f3f4f6; --surface: #ffffff; --surface-2: #f4f5f7; --surface-3: #e8eaee;
   --line: rgba(10, 12, 16, 0.08); --line-strong: rgba(10, 12, 16, 0.16);
-  --text: #0d0f12; --text-2: #3a404a; --muted: #6a717d;
+  --text: #0d0f12; --text-2: #3a404a; --muted: #5f6672;
   --accent: #c8ff2e; --accent-ink: #0a0b0d; --accent-text: #4a6b00; --accent-soft: rgba(120, 170, 0, 0.12);
   --shadow: 0 10px 30px rgba(10, 12, 16, 0.08);
   --z-rest: #d7dbe1;
@@ -389,3 +389,9 @@ body:has(.live-summary) .sheet { z-index: 96; }
 .rpe-bar { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 14px; }
 .rpe-bar span { text-align: center; padding: 8px 0; border-radius: 8px; background: var(--surface-2); font-weight: 750; font-size: 13px; color: var(--muted); }
 .rpe-bar span.on { background: var(--accent); color: var(--accent-ink); }
+
+/* week-strip run-type letter (colour isn't the only cue) */
+.wd .c .wd-t { font-size: 10px; font-weight: 800; opacity: .85; color: #0b0d10; }
+/* one visible keyboard focus style everywhere */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.input:focus-visible { outline-offset: 0; }

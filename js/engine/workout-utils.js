@@ -92,3 +92,59 @@ export const TYPE_META = {
   rest: { label: 'Rest Day', color: 'rest', icon: 'rest' },
   custom: { label: 'Custom Run', color: 'easy', icon: 'easy' },
 };
+
+// Hard-running classes for Daniels' per-session limits (T ≤ 10 % of the week, I ≤ min(10 km, 8 %),
+// R ≤ min(8 km, 5 %)). 10K and fartlek surges sit between T and I; they are counted as T.
+const HARD_CLASS = { threshold: 'T', tempo: 'T', half: 'T', '10k': 'T', fartlekOn: 'T', interval: 'I', '5k': 'I', hill: 'I', rep: 'R', mile: 'R', '3k': 'R' };
+
+/** Distance (m) of hard running per class in a step tree. */
+export function hardKm(steps, paces, assumedEasy) {
+  const out = { T: 0, I: 0, R: 0 };
+  for (const s of flattenSteps(steps)) { const c = HARD_CLASS[s.zone]; if (c) out[c] += stepDistance(s, paces, assumedEasy); }
+  return out;
+}
+
+/**
+ * Shrink a session until it fits: hard running within `hardCap` ({T, I, R} metres), total distance
+ * ≤ maxDist and duration ≤ maxSec. Trims warm-up/cool-down (to 8 min), then repetitions (to 2),
+ * then shortens continuous segments. `fixedWork` keeps work segments (time trials, races).
+ * Returns new steps; never mutates the input.
+ */
+export function fitSession(steps, { maxDist = Infinity, maxSec = Infinity, hardCap = null, fixedWork = false } = {}, paces, assumedEasy) {
+  const st = JSON.parse(JSON.stringify(steps));
+  const blocks = (arr, out = []) => { for (const s of arr) { if (s.repeat) { out.push(s); blocks(s.steps, out); } } return out; };
+  const leaves = (arr, out = []) => { for (const s of arr) { if (s.repeat) leaves(s.steps, out); else out.push(s); } return out; };
+  const shrinkStep = (s, f) => {
+    const step = s.measure === 'time' ? 30 : 100;
+    const nv = Math.max(step, Math.round((s.value * f) / step) * step);
+    if (nv >= s.value) return false;
+    s.value = nv; return true;
+  };
+  for (let guard = 0; guard < 80; guard++) {
+    const est = estimateWorkout(st, paces, assumedEasy);
+    const hk = hardCap ? hardKm(st, paces, assumedEasy) : null;
+    const cls = hk && ['T', 'I', 'R'].find((c) => hardCap[c] != null && hk[c] > hardCap[c] * 0.95);
+    let changed = false;
+    if (cls && !fixedWork) {
+      const b = blocks(st).filter((x) => x.repeat > 2 && leaves(x.steps).some((l) => HARD_CLASS[l.zone] === cls)).sort((a, z) => z.repeat - a.repeat)[0];
+      if (b) { b.repeat--; changed = true; }
+      else {
+        const l = leaves(st).filter((x) => HARD_CLASS[x.zone] === cls).sort((a, z) => z.value - a.value)[0];
+        changed = !!l && shrinkStep(l, Math.max(0.6, hardCap[cls] / hk[cls]));
+      }
+      if (changed) continue;
+    }
+    if (est.distance <= maxDist && est.duration <= maxSec * 1.02) break;
+    const wu = (floor) => { const wc = st.filter((x) => (x.kind === 'warmup' || x.kind === 'cooldown') && x.measure === 'time' && x.value > floor); wc.forEach((x) => { x.value = Math.max(floor, x.value - 60); }); return wc.length > 0; };
+    if (wu(480)) continue;
+    if (fixedWork) { if (wu(360)) continue; break; }
+    const b = blocks(st).filter((x) => x.repeat > 2).sort((a, z) => z.repeat - a.repeat)[0];
+    if (b) { b.repeat--; continue; }
+    // continuous segments only — never odd-length interval reps
+    const l = st.filter((x) => !x.repeat && (['work', 'steady', 'run', 'main'].includes(x.kind) || x.zone === 'easy' || x.zone === 'long')).sort((a, z) => z.value - a.value)[0];
+    if (l && shrinkStep(l, 0.92)) continue;
+    if (wu(360)) continue; // last resort when time-bound: 6-minute warm-up / cool-down
+    break;
+  }
+  return st;
+}

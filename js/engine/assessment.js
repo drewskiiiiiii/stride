@@ -83,7 +83,8 @@ const MAX_GAIN_PER_WEEK = { beginner: 0.35, returning: 0.35, recreational: 0.25,
 export const PEAK_LONG = { short: 10000, mid: 16000, long: 21000, mar: 32000, base: 6000 };
 export const NEEDED_LONG = { short: 6000, mid: 12000, long: 18000, mar: 29000, base: 4000 };
 export const MIN_WEEKS = { short: 4, mid: 6, long: 8, mar: 12, base: 6 };
-export const TAPER_WEEKS = { short: 1, mid: 1, long: 2, mar: 3, base: 0 };
+// Includes race week. 2-week taper for 5K–half (Bosquet et al. 2007: ~2 weeks, volume −41–60 %, intensity kept).
+export const TAPER_WEEKS = { short: 2, mid: 2, long: 2, mar: 3, base: 0 };
 
 export function longRunIncrement(progression, newRunner) {
   const inc = { gradual: 1000, moderate: 1600, aggressive: 2400 }[progression || 'moderate'];

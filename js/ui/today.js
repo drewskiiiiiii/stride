@@ -86,7 +86,8 @@ export function renderToday() {
     const d = addDays(ws, i);
     const ws2 = workouts.filter((w) => w.date === d && isRun(w) && w.status !== 'replaced' && w.status !== 'skipped');
     const st = ws2.length ? effectiveStatus(ws2[0], today) : null;
-    return `<div class="wd" data-action="${ws2[0] ? 'open-workout' : ''}" data-id="${ws2[0]?.id || ''}"><div class="l">${DAY_SHORT[(i + 1) % 7][0]}</div><div class="c ${ws2.length ? 'run' : ''} ${st === 'completed' ? 'completed' : st === 'missed' ? 'missed' : ''} ${d === today ? 'today' : ''}" data-z="${ws2[0] ? typeColor(ws2[0].type) : ''}">${st === 'completed' ? icon('check', 'xs') : st === 'missed' ? icon('x', 'xs') : ''}</div></div>`;
+    const lbl = `${fmtDate(d, { weekday: 'long', month: 'short', day: 'numeric' })}${ws2[0] ? ` · ${ws2[0].title}${ws2[0].estDistance ? ` · ${fmtDist(ws2[0].estDistance)}` : ''}${st === 'completed' ? ' · done' : st === 'missed' ? ' · missed' : ''}` : ' · rest'}`;
+    return `<div class="wd" data-action="${ws2[0] ? 'open-workout' : ''}" data-id="${ws2[0]?.id || ''}" aria-label="${esc(lbl)}" title="${esc(lbl)}"><div class="l">${DAY_SHORT[(i + 1) % 7][0]}</div><div class="c ${ws2.length ? 'run' : ''} ${st === 'completed' ? 'completed' : st === 'missed' ? 'missed' : ''} ${d === today ? 'today' : ''}" data-z="${ws2[0] ? typeColor(ws2[0].type) : ''}">${st === 'completed' ? icon('check', 'xs') : st === 'missed' ? icon('x', 'xs') : ws2[0] ? `<span class="wd-t" aria-hidden="true">${esc(typeLabel(ws2[0].type)[0])}</span>` : ''}</div></div>`;
   }).join('');
 
   const weekCard = `<div class="card fade-in">

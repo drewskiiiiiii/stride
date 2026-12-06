@@ -827,5 +827,57 @@ console.log('\nLong run vs race distance');
   t('plans record the engine version', () => ok(tenK({}).plan.engineVersion >= 2));
 }
 
+
+console.log('\nStrength sessions');
+{
+  const { buildStrengthSession } = await import('../js/engine/strength.js');
+  const beg = buildStrengthSession({ equipment: ['none'], experience: 'beginner', minutes: 25 });
+  const gym = buildStrengthSession({ equipment: ['gym'], experience: 'intermediate', minutes: 30 });
+  t('every session includes a plyometric exercise', () => ok([beg, gym].every((x) => x.exercises.some((e) => e.focus === 'plyo'))));
+  t('experienced runners with weights get heavy, low-rep lifts; beginners do not', () => {
+    ok(gym.exercises.some((e) => /heavy/.test(e.presc)) && !beg.exercises.some((e) => /heavy/.test(e.presc)));
+  });
+  t('sessions fit the minutes available', () => ok(beg.estSec <= 25 * 60 * 1.05 && gym.estSec <= 30 * 60 * 1.05, `${beg.estSec} ${gym.estSec}`));
+}
+console.log('\nResearch-based plan limits');
+{
+  const MI = 1609.344;
+  const { flattenSteps, stepDistance } = await import('../js/engine/workout-utils.js');
+  const plans = [
+    gen(base()),
+    gen(base({ goal: { type: '10k-improve', raceDate: addDays(TODAY, 84) }, fitness: { ...base().fitness, weeklyDist: 20 * MI, longestRun: 6 * MI } })),
+    gen(base({ goal: { type: '10k-improve', raceDate: addDays(TODAY, 84) }, availability: { daysPerWeek: 3, days: [2, 4, 6], longRunDay: 6, weekdayMin: 45, weekendMin: 60 } })),
+  ];
+  t('no run is >10 % longer than the longest run in the previous 30 days (Frandsen 2025)', () => {
+    for (const r of plans) {
+      const runs = r.workouts.filter((w) => isRun(w) && w.type !== 'race').sort((a, b) => (a.date < b.date ? -1 : 1));
+      const hist = [{ date: addDays(TODAY, -1), d: r.plan.inputs?.fitness?.longestRun || 14000 }];
+      for (const w of runs) {
+        const prior = Math.max(...hist.filter((h) => h.date < w.date && diffDays(h.date, w.date) <= 30).map((h) => h.d));
+        ok(w.estDistance <= prior * 1.1 + 50, `${w.date} ${w.type} ${w.estDistance} vs ${prior}`);
+        hist.push({ date: w.date, d: w.estDistance });
+      }
+    }
+  });
+  t('hard running per session stays within Daniels limits (T 10 %, I 8 %, R 5 % of the week, with small floors)', () => {
+    const cls = { threshold: 'T', tempo: 'T', half: 'T', '10k': 'T', fartlekOn: 'T', interval: 'I', '5k': 'I', hill: 'I', rep: 'R' };
+    const lim = { T: [0.10, 2400], I: [0.08, 2000], R: [0.05, 1200] };
+    for (const r of plans) for (const wk of r.plan.weeks.filter((x) => x.type === 'standard')) {
+      const runs = r.workouts.filter((w) => w.week === wk.index && isRun(w));
+      const vol = runs.reduce((a, w) => a + w.estDistance, 0);
+      for (const w of runs.filter((x) => !['timetrial', 'assessment', 'race'].includes(x.type))) {
+        const h = { T: 0, I: 0, R: 0 };
+        for (const st of flattenSteps(w.steps || [])) if (cls[st.zone]) h[cls[st.zone]] += stepDistance(st, r.plan.paces, r.plan.assumedEasy);
+        for (const c of ['T', 'I', 'R']) ok(h[c] <= Math.max(vol * lim[c][0], lim[c][1]) * 1.12, `${w.title}: ${c} ${Math.round(h[c])} of ${Math.round(vol)}`);
+      }
+    }
+  });
+  t('sessions fit the time available each day', () => {
+    const r = plans[2];
+    for (const w of r.workouts.filter((x) => isRun(x) && x.type !== 'race')) ok(w.estDuration <= ([0, 6].includes(weekday(w.date)) ? 60 : 45) * 60 * 1.05, `${w.date} ${w.title} ${Math.round(w.estDuration / 60)} min`);
+  });
+  t('5K/10K plans taper over two weeks', () => ok(plans[1].plan.weeks.filter((w) => w.type === 'taper' || w.type === 'raceweek').length === 2));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

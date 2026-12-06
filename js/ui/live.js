@@ -481,7 +481,6 @@ function renderRunning() {
     <div class="live-sub">
       <button data-l="pause2" hidden>${icon('pause', 'sm')} Pause</button>
       <button data-l="lock">${icon('timer', 'sm')} Lock screen</button>
-      <button class="end" data-l="end">${icon('stop', 'sm')} End</button>
     </div>
     </div>
     <div class="live-warn" data-u="warn"></div>`;
@@ -511,7 +510,6 @@ function renderRunning() {
     update();
   };
   audio.onFailure = () => { const b = root?.querySelector('[data-l="voicefix"]'); if (b && prefs.get().voice) b.hidden = false; };
-  root.querySelector('[data-l="end"]').onclick = endDialog;
   root.querySelector('[data-l="end-top"]').onclick = endDialog;
   root.querySelector('[data-l="end2"]').onclick = endDialog;
   root.querySelector('[data-l="discard"]').onclick = () => confirmDiscard();

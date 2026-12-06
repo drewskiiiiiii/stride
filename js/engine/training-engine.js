@@ -9,7 +9,7 @@ import {
   PEAK_LONG, TAPER_WEEKS, longRunIncrement,
 } from './assessment.js';
 import * as W from './workouts.js';
-import { estimateWorkout, isHard, isRun, zonePace } from './workout-utils.js';
+import { estimateWorkout, fitSession, isHard, isRun, zonePace } from './workout-utils.js';
 import { buildStrengthSession, buildMobilitySession } from './strength.js';
 
 const MI = 1609.344;
@@ -142,7 +142,7 @@ function expandAdjustments(adjs = []) {
 
 /** Main entry point. */
 /** Bump when plan rules change, so saved plans rebuild their upcoming workouts once (history is kept). */
-export const ENGINE_VERSION = 2; // 2: long run builds past race distance for 5K–half goals
+export const ENGINE_VERSION = 3; // 2: long run past race distance · 3: research limits (spikes, Daniels caps, time fit, 2-wk taper, long-run share, plyo/heavy strength)
 
 export function generatePlan(inputs, { planId = 'plan', today } = {}) {
   today = today || inputs.startDate;
@@ -198,6 +198,12 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
   const weekdayCapM = distForMin(avail.weekdayMin || 60);
   const weekendCapM = distForMin(avail.weekendMin || 120);
   const capFor = (wd) => (wd === 0 || wd === 6 ? weekendCapM : weekdayCapM);
+  const minsFor = (wd) => (wd === 0 || wd === 6 ? avail.weekendMin || 120 : avail.weekdayMin || 60);
+  // Single-run spikes: no run more than 10 % longer than the longest run in the previous 30 days
+  // (Frandsen et al., BJSM 2025). History = what you said you've run + every run planned so far.
+  const runHist = [];
+  const baseLongest = fitness.longestRun || distForMin(fitness.continuousMin || fitness.longestContinuousMin || 20);
+  const spikeCap = (date) => 1.1 * Math.max(diffDays(startDate, date) <= 30 ? baseLongest : 0, ...runHist.filter((h) => h.date < date && diffDays(h.date, date) <= 30).map((h) => h.d));
   const maxVolByTime = runDays.reduce((a, d) => a + capFor(d), 0) * 0.95;
 
   let peakVol = g.family === 'base'
@@ -272,9 +278,15 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
     const hold = adjustments.some((a) => a.type === 'hold' && a.start >= wStart && a.start <= wEnd) || injury.painNow || inBreak(wStart, wEnd) || rampF != null;
     const progress = totalWeeks > 1 ? w / (totalWeeks - 1) : 1;
     const week = { index: w + 1, start: wStart, end: wEnd, phase, phaseLabel: PHASE_LABEL[phase], focus: PHASE_FOCUS[phase], recovery, type, targetDist: 0 };
+    let capVol = null; // this week's run volume, set before sessions are built
     const add = (date, built, slot, extra = {}) => {
       if (date < startDate) return null;
+      if (slot === 'run' && built.steps?.length && !['runwalk', 'race'].includes(built.type)) {
+        const hardCap = capVol ? { T: Math.max(2400, capVol * 0.10), I: Math.max(2000, Math.min(10000, capVol * 0.08)), R: Math.max(1200, Math.min(8000, capVol * 0.05)) } : null; // shortcut: floors keep tiny weeks' sessions meaningful
+        built = { ...built, steps: fitSession(built.steps, { maxDist: spikeCap(date), maxSec: minsFor(weekday(date)) * 60, hardCap, fixedWork: ['timetrial', 'assessment'].includes(built.type) }, paces, easyPace) };
+      }
       const est = built.estSec != null ? { duration: built.estSec, distance: 0 } : estimateWorkout(built.steps, paces, easyPace);
+      if (slot === 'run' && built.type !== 'race') runHist.push({ date, d: est.distance });
       const wk = {
         id: `${planId}-${date}-${slot}`, planId, date, week: w + 1, phase, slot, status: 'planned', source: 'plan',
         type: built.type, title: built.title, purpose: built.purpose, steps: built.steps, tips: built.tips || [],
@@ -341,11 +353,11 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
       stdIndex++;
     } else if (type === 'taper') {
       const k = w - ladderWeeks - S; // 0-based taper index
-      const fVol = g.family === 'mar' ? [0.8, 0.65][k] ?? 0.65 : 0.75;
+      const fVol = g.family === 'mar' ? [0.8, 0.65][k] ?? 0.65 : g.family === 'long' ? 0.65 : 0.6;
       const fLR = g.family === 'mar' ? [0.75, 0.55][k] ?? 0.55 : 0.65;
       vol = peakVolReached * fVol; lr = peakLRReached * fLR;
     } else if (type === 'raceweek') {
-      vol = peakVolReached * ({ short: 0.5, mid: 0.5, long: 0.4, mar: 0.3 }[g.family] || 0.5); lr = 0;
+      vol = peakVolReached * ({ short: 0.45, mid: 0.45, long: 0.4, mar: 0.3 }[g.family] || 0.5); lr = 0;
     } else { vol = peakVolReached * 0.35; lr = 0; }
     if (rampF != null && type !== 'standard') { vol = Math.min(vol, buildVol * rampF); lr = Math.min(lr, buildLR * Math.max(rampF, 0.45)); }
     week.rebuild = rampF != null ? rampF : undefined;
@@ -372,6 +384,19 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
         lDay = alt[0] ?? null;
       }
     }
+    if (lDay != null && type !== 'post') {
+      const cap = spikeCap(dateOf(lDay));
+      if (lr > cap) { lr = cap; if (type === 'standard' && !recovery) buildLR = Math.min(buildLR, cap); }
+    }
+    if (type === 'standard' && lr > 0 && rampF == null) {
+      // Keep the long run near 30 % of the week (Daniels, <40 mi/wk) by adding easy running rather than
+      // only lengthening the long run. Few run days can't avoid a larger share; beginners get 35 %.
+      const n = effective.length;
+      const share = n <= 3 ? LONG_SHARE[n] || 0.5 : ['beginner', 'returning'].includes(fitness.experience) || fitness.newRunner ? 0.35 : 0.3;
+      vol = Math.max(vol, Math.min(lr / share, maxVolByTime));
+      peakVolReached = Math.max(peakVolReached, vol);
+    }
+    capVol = Math.min(vol, maxVolByTime);
     let q = type === 'post' ? 0 : qualityCount(fitness, phase, prefs, injury, effective.length);
     const restrictedDays = effective.filter((wd) => restrictOn(dateOf(wd)));
     if (restrictedDays.some((wd) => restrictOn(dateOf(wd)).mode === 'reduced')) q = Math.min(q, 1);
@@ -566,6 +591,7 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
     const raceIsInWeek = raceDate >= wStart && raceDate <= addDays(wStart, 6);
     const add = (date, built, slot) => {
       if (date < startDate) return;
+      if (slot === 'run' && built.type !== 'race' && built.steps?.length) built = { ...built, steps: fitSession(built.steps, { maxDist: spikeCap(date), maxSec: minsFor(weekday(date)) * 60 }, paces, easyPace) };
       const est = built.estSec != null ? { duration: built.estSec, distance: 0 } : estimateWorkout(built.steps, paces, easyPace);
       workouts.push({ id: `${planId}-${date}-${slot}`, planId, date, week: w + 1, phase: 'taper', slot, status: 'planned', source: 'plan', type: built.type, title: built.title, purpose: built.purpose, steps: built.steps, tips: built.tips || [], key: !!built.key, quality: false, benchmark: built.benchmark || null, targetSec: built.targetSec || null, estDistance: est.distance, estDuration: est.duration, exercises: built.exercises || null });
     };
