@@ -141,6 +141,9 @@ function expandAdjustments(adjs = []) {
 }
 
 /** Main entry point. */
+/** Bump when plan rules change, so saved plans rebuild their upcoming workouts once (history is kept). */
+export const ENGINE_VERSION = 2; // 2: long run builds past race distance for 5K–half goals
+
 export function generatePlan(inputs, { planId = 'plan', today } = {}) {
   today = today || inputs.startDate;
   const fitness = evaluateFitness(inputs, today);
@@ -215,6 +218,13 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
   const distFactor = { short: 2, mid: 1.5, long: 0.95, mar: 0.76 }[g.family];
   const expCap = ['beginner', 'returning'].includes(fitness.experience) || g.orientation === 'complete' ? 0.92 : 1;
   const lrCapFinal = Math.min((PEAK_LONG[g.family] || 12000) * expCap, g.distanceM && distFactor ? Math.max(g.distanceM * distFactor, 8000) : 99999, weekendCapM);
+  // Race goals up to the half: build the long run past race distance (~110 %) before race day, even
+  // if that's a larger share of a low-mileage week — standard 10K plans peak at 6.5–7 mi.
+  const raceLR = g.race && g.distanceM && g.distanceM <= 21100 ? Math.min(g.distanceM * 1.1, lrCapFinal) : 0;
+  if (g.race && g.distanceM && lrCapFinal < g.distanceM) {
+    const needMin = Math.ceil(g.distanceM * 1.1 / distForMin(1) / 5) * 5;
+    warnings.push({ level: 'caution', code: 'lrshort', msg: `The time you have on your long-run day (${avail.weekendMin || 120} min) keeps your longest run shorter than the race itself. Allow about ${needMin} min on that day so the plan can build your long run past race distance before race day.` });
+  }
   let buildLR = fitness.newRunner ? distForMin(35) : Math.max(Math.min(fitness.longestRun || 0, buildVol * 0.5), distForMin(25));
   const recoveryEvery = (inputs.profile?.age || 0) >= 50 || fitness.newRunner ? 3 : 4;
   const volAdj = (date) => adjustments.filter((a) => a.type === 'volume' && a.start <= date).reduce((f, a) => f * (a.factor || 1), 1);
@@ -318,7 +328,7 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
           const inc = Math.min(buildVol * growth, 8000);
           buildVol = Math.min(Math.max(peakVol, buildVol), buildVol + inc);
           const shareCap = buildVol * Math.max(LONG_SHARE[nRun] || 0.3, { mar: 0.3, long: 0.27 }[g.family] || 0) * 1.15;
-          buildLR = Math.min(lrCapFinal, buildLR + lrInc, Math.max(buildLR, shareCap));
+          buildLR = Math.min(lrCapFinal, buildLR + lrInc, Math.max(buildLR, shareCap, raceLR));
         }
         if (isFirst) buildLR = Math.min(buildLR, lrCapFinal, buildVol * 0.55);
         vol = buildVol; lr = buildLR;
@@ -486,6 +496,7 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
   }
   const nonRestPerWeek = weeks.length ? workouts.filter((x) => x.type !== 'rest').length / weeks.length : 0;
   const plan = {
+    engineVersion: ENGINE_VERSION,
     id: planId, version: 1, generatedAt: today, startDate, week1, endDate: planEnd,
     raceDate, goal: { ...inputs.goal, label: g.label, family: g.family, orientation: g.orientation, distanceM: g.distanceM },
     totalWeeks: allWeeks, runDays, longDay, frequency: nRun,

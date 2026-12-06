@@ -16,6 +16,7 @@ import * as ADJ from './ui/adjust.js';
 import { startLive, resumeLive, checkRecovery, liveDebug } from './ui/live.js';
 import { audio, applyBaseSession } from './services/audio-coach.js';
 import * as COACH from './ui/coach.js';
+import { ENGINE_VERSION } from './engine/training-engine.js';
 import { testVoice } from './ui/voice-help.js';
 import { initDragDrop } from './ui/dragdrop.js';
 
@@ -156,6 +157,9 @@ async function boot() {
   applyBaseSession(); // mix with Spotify/other music rather than taking over the audio session
   try {
     await store.load();
+    // plan rules improved since this plan was built → recalculate upcoming workouts once
+    const pl = store.state.plan;
+    if (pl?.status === 'active' && pl.engineVersion !== ENGINE_VERSION) { await store.regenerate(() => {}); setTimeout(() => toast('Your plan was updated with the latest training rules'), 800); }
   } catch (err) {
     app.innerHTML = `<div class="ob"><h1>Storage unavailable</h1><p class="lead">Stride needs IndexedDB to save your training. Private browsing modes can block it. (${esc(err.message || err)})</p></div>`;
     return;

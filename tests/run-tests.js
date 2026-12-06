@@ -812,5 +812,20 @@ console.log('\nCoach insights');
   });
 }
 
+
+console.log('\nLong run vs race distance');
+{
+  const MI = 1609.344;
+  const tenK = (fit, avail = {}) => gen(base({ fitness: { experience: 'beginner', frequency: 4, weeklyDist: 10 * MI, longestRun: 4 * MI, longestContinuousMin: 40, benchmarks: [{ dist: '5k', timeSec: 1500, date: '2026-11-01' }], ...fit }, goal: { type: '10k-improve', raceDate: addDays(TODAY, 84) }, availability: { ...base().availability, ...avail } }));
+  const longest = (r) => Math.max(...r.workouts.filter((w) => isRun(w) && w.type !== 'race').map((w) => w.estDistance || 0));
+  t('low-mileage 10K plan builds the long run past 10 km before race day', () => { const r = tenK({}); ok(longest(r) >= 10500, `${(longest(r) / MI).toFixed(1)} mi`); invariants(r.plan, r.workouts, base()); });
+  t('when long-run-day time is too short for race distance, the plan says so', () => {
+    const r = tenK({}, { weekendMin: 50 });
+    ok(r.plan.warnings.some((w) => w.code === 'lrshort'));
+    ok(!tenK({}).plan.warnings.some((w) => w.code === 'lrshort'));
+  });
+  t('plans record the engine version', () => ok(tenK({}).plan.engineVersion >= 2));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
