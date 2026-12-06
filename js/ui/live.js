@@ -39,7 +39,7 @@ function applyCuePrefs(s) {
   const every = Number(p.updateEvery) || 5;
   const min = s.mode === 'treadmill' ? (p.tmPeriodic ? every : 0)
     : p.cueLevel === 'detailed' ? every : p.cueLevel === 'standard' ? Math.max(every, 10) : 0;
-  s.updateEverySec = min && !s.supp ? min * 60 : 0;
+  s.updateEverySec = min && !s.supp && s.type !== 'fartlek' ? min * 60 : 0;
 }
 
 // ---------------------------------------------------------------- pause / resume / discard
@@ -144,6 +144,7 @@ function recoveryFeedback(w) {
 
 // ---------------------------------------------------------------- treadmill helpers
 const TM = () => S && S.mode === 'treadmill' && S.tm;
+const FARTLEK = () => S?.type === 'fartlek'; // fartlek = minimal voice cues
 function setSpeed(v, { silent = false } = {}) {
   if (!TM()) return;
   const lim = SPEED_LIMITS[S.tm.unit];
@@ -169,7 +170,6 @@ function speedPanel() {
     <button class="tm-val" data-tm="edit"><span class="tl">Actual speed · used for distance</span><span class="v num" data-u="tmsel">—</span><span class="tl" data-u="tmunit">${speedLabel(S.tm.unit)}</span></button>
     <button class="tm-step" data-tm="+">+</button>
   </div>
-  <div class="tm-prompt" data-u="tmprompt" hidden><div class="small" data-u="tmprompttxt"></div><div class="row"><button class="yes" data-tm="accept">Set</button><button class="no" data-tm="keep">Keep</button></div></div>
   <div class="tm-rec-note" data-u="tmround"></div>
   <div class="tm-actions"><button data-tm="match" data-u="tmmatch">Set to target</button><button data-tm="view" data-u="tmview">${prefs.get().tmDisplay === 'pace' ? 'Show speed' : 'Show pace'}</button></div>`;
 }
@@ -177,11 +177,9 @@ function bindSpeedPanel(scope) {
   scope.querySelectorAll('[data-tm]').forEach((b) => b.onclick = () => {
     const k = b.dataset.tm;
     const cur = S.tm.selected ?? (WS.currentStep(S)?.speed?.target || 0);
-    if (['+', '-', 'edit', 'match', 'accept', 'keep'].includes(k)) S.tm.prompt = null; // the user has decided — never overwrite it
     if (k === '+') setSpeed(cur + 0.1);
     if (k === '-') setSpeed(Math.max(0, cur - 0.1));
-    if (k === 'match' || k === 'accept') { const st = WS.currentStep(S); if (st?.speed) setSpeed(st.speed.target); }
-    if (k === 'keep') { persist(true); update(); }
+    if (k === 'match') { const st = WS.currentStep(S); if (st?.speed) setSpeed(st.speed.target); }
     if (k === 'view') { prefs.set({ tmDisplay: prefs.get().tmDisplay === 'pace' ? 'speed' : 'pace' }); b.textContent = prefs.get().tmDisplay === 'pace' ? 'Show speed' : 'Show pace'; update(); }
     if (k === 'edit') {
       const v = prompt(`Enter the speed shown on your treadmill (${speedLabel(S.tm.unit)})`, fmtSpeed(cur));
@@ -372,7 +370,7 @@ function renderReady() {
         <div class="small" style="color:#c3c8d1">First segment: <b style="color:#fff">${esc(S.steps[0]?.label || '')}</b> · target <b style="color:#fff">${esc(fmtSpeedRange(S.steps[0]?.speed))}</b>${S.steps[0]?.speed?.estimated ? ' (estimated — no pace data yet)' : ''}</div>
         <div class="tm-panel" style="margin-top:10px"><button class="tm-step" data-rs="-">−</button><div class="tm-val"><span class="tl">Starting speed · set from target</span><span class="v num" data-rs-val>${fmtSpeed(S.steps[0]?.speed?.target ?? 0)}</span><span class="tl">${speedLabel(S.tm.unit)}</span></div><button class="tm-step" data-rs="+">+</button></div>
         <div class="tm-rec-note">${esc(roundingNote(S.steps[0]))} Adjust it if your treadmill is set differently.</div>
-        <div class="tiny" style="color:#8c93a0;margin-top:8px">Stride never changes your treadmill. When an interval’s target changes it will suggest the new speed — your actual speed only changes when you tap Set or adjust it. You can correct each interval’s speed after the workout too.</div>
+        <div class="tiny" style="color:#8c93a0;margin-top:8px">Stride never changes your treadmill. At each new segment the speed here switches to the workout’s target and the coach tells you the new speed — change the belt to match. If you run at a different speed, adjust it here; you can also correct each interval’s speed after the workout.</div>
       </div>` : ''}
       ${isIOS ? `<div class="notice" style="margin-top:10px">${icon('info', 'sm')}<div>On iPhone, keep the screen on and the app open for voice cues and GPS. If the screen locks, your time stays accurate and the workout catches up when you return.</div></div>` : `<div class="notice" style="margin-top:10px">${icon('info', 'sm')}<div>For best results keep the screen on (${wake.supported ? 'Stride will request this automatically' : 'set your screen timeout longer'}). Timing is always recalculated from timestamps, so it stays correct even if the browser is backgrounded.</div></div>`}
     </div>
@@ -603,19 +601,8 @@ function update() {
     $('tmsel').textContent = sel == null ? '—' : showPace ? fmtPace(speedToPace(sel, S.tm.unit)) : fmtSpeed(sel);
     $('tmunit').textContent = showPace ? paceLabel() : speedLabel(S.tm.unit);
     const mb = $('tmmatch');
-    const pr = S.tm.prompt && S.tm.prompt.idx === S.stepIndex && rec ? S.tm.prompt : null;
-    if (S.tm.prompt && !pr) S.tm.prompt = null;
-    const pe = $('tmprompt');
-    if (pe) {
-      pe.hidden = !pr || S.status === 'paused';
-      if (pr) {
-        $('tmprompttxt').innerHTML = `New target for ${esc(st.label.toLowerCase())}: <b>${fmtSpeed(rec.target)} ${speedLabel(rec.unit)}</b> (${esc(fmtPace(rec.pace || speedToPace(rec.target, rec.unit), { withUnit: true }))}). Change the belt, then tap Set.`;
-        pe.querySelector('.yes').textContent = `Set to ${fmtSpeed(rec.target)}`;
-        pe.querySelector('.no').textContent = `Keep ${fmtSpeed(sel)}`;
-      }
-    }
     const rn = $('tmround'); if (rn) rn.textContent = rec ? roundingNote(st) : '';
-    if (mb) { const show = !pr && rec && sel != null && Math.abs(sel - rec.target) >= 0.05; mb.hidden = !show; if (show) mb.textContent = `Set to target ${fmtSpeed(rec.target)}`; }
+    if (mb) { const show = rec && sel != null && Math.abs(sel - rec.target) >= 0.05; mb.hidden = !show; if (show) mb.textContent = `Set to target ${fmtSpeed(rec.target)}`; }
   } else if (st && st.zone && !S.supp) {
     const tgt = st.targetPace ? fmtPaceRange(st.targetPace) : null;
     const hrTxt = profile?.inputs?.prefs?.intensityBy === 'hr' ? stepTarget(st, plan, profile, { short: true }) : null;
@@ -693,20 +680,18 @@ function handle(events, { quietCatchUp = false } = {}) {
   const steps = events.filter((e) => e.type === 'step');
   for (const e of events) {
     if (e.type === 'start') { audio.beep({ freq: 990, dur: 0.35 }); audio.vibrate([300]); audio.say(TM() ? `${stepSpeech(e.step).split('.')[0]}. ${p.tmSpeakTarget ? tmInstruction(e.step, { first: true }) : ''}` : stepSpeech(e.step), { cat: 'transitions', prio: 3 }); }
-    if (e.type === 'step' && e === steps[steps.length - 1] && TM()) {
-      const ns = e.step?.speed;
-      S.tm.prompt = ns && S.tm.selected != null && Math.abs(ns.target - S.tm.selected) >= 0.05 ? { idx: S.stepIndex, target: ns.target } : null;
-    }
     if (e.type === 'step' && e === steps[steps.length - 1]) {
       // Only announce the latest step if several were skipped while backgrounded
       audio.beep({ freq: 990, dur: 0.3 }); audio.vibrate([200, 80, 200]);
-      const base = stepSpeech(e.step, e.prev);
+      // Fartlek is run by feel: just say surge / ease off (plus the treadmill speed when on a treadmill).
+      const fk = FARTLEK() && (e.step.kind === 'work' ? `Surge${e.step.workTotal > 1 ? ` ${e.step.workIndex} of ${e.step.workTotal}` : ''}.` : e.step.kind === 'recover' ? 'Ease off.' : null);
+      const base = fk || stepSpeech(e.step, e.prev);
       const speech = TM() ? `${base.replace(/Increase your pace\.\s*/, '').replace(/Target \d.*?per (mile|kilometre)\./, '').trim()} ${p.tmSpeakTarget ? tmInstruction(e.step) : ''}` : base;
       audio.say((quietCatchUp && steps.length > 1 ? 'Catching up. ' : '') + speech, { cat: 'transitions', prio: 3 });
-      if (!quietCatchUp && e.step.kind === 'work' && e.step.workTotal > 1 && e.step.workIndex === e.step.workTotal) audio.say('Last one. Finish strong.', { cat: 'motivation', prio: 0 });
+      if (!quietCatchUp && !FARTLEK() && e.step.kind === 'work' && e.step.workTotal > 1 && e.step.workIndex === e.step.workTotal) audio.say('Last one. Finish strong.', { cat: 'motivation', prio: 0 });
       if (hidden && p.stepNotifications) notify.show(e.step.label, stepSpeech(e.step, e.prev));
     }
-    const minimal = p.cueLevel === 'minimal';
+    const minimal = p.cueLevel === 'minimal' || FARTLEK();
     if (e.type === 'tmPre' && p.tmReminders && !minimal && !quietCatchUp && e.next?.speed) {
       const n = e.next;
       audio.say(n.zone === 'stride' ? `Strides begin in ${e.seconds} seconds. Target speed is about ${speedSay(n.speed.target)}.` : n.kind === 'work' ? `Your next interval begins in ${e.seconds} seconds. Target speed is ${speedSay(n.speed.target)}.` : `In ${e.seconds} seconds, ${n.label.toLowerCase()} at ${speedSay(n.speed.target)}.`, { cat: 'transitions', prio: 2 });
@@ -750,7 +735,7 @@ function tmCompare() {
   if (S.tm.compareFor === S.tm.lastChangeWall || now() - S.tm.lastChangeWall < 2500) return;
   S.tm.compareFor = S.tm.lastChangeWall;
   const st = WS.currentStep(S); const p = prefs.get();
-  if (!st?.speed || !p.tmCompare || p.cueLevel === 'minimal') return;
+  if (!st?.speed || !p.tmCompare || p.cueLevel === 'minimal' || FARTLEK()) return;
   const stat = speedStatus(S.tm.selected, st.speed);
   if (stat === 'on') audio.say(`${speedSay(S.tm.selected)}. Right on target.`, { cat: 'pace', prio: 1 });
   else if (stat) audio.say(`You're currently running at ${speedSay(S.tm.selected)}. Your target is ${fmtSpeed(st.speed.target)}.`, { cat: 'pace', prio: 2 });
@@ -765,7 +750,7 @@ function speakClock(secPerKm) {
 
 function paceAlert() {
   const p = prefs.get();
-  if (!p.paceAlerts || p.cueLevel === 'minimal' || S.mode !== 'gps' || S.status !== 'running') return;
+  if (!p.paceAlerts || p.cueLevel === 'minimal' || FARTLEK() || S.mode !== 'gps' || S.status !== 'running') return;
   const st = WS.currentStep(S);
   if (!st?.targetPace || !['work', 'steady'].includes(st.kind)) return;
   if (WS.stepElapsedMs(S, now()) < 45000 || now() - lastPaceAlert < 60000) return;

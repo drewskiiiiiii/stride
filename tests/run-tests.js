@@ -403,7 +403,7 @@ t('distance integrates user-entered speeds, including a mid-workout change', () 
   WS.tick(s, 300_000); near(s.distance, 900, 1, '5 min @ 10.8 km/h');
   WS.setTreadmillSpeed(s, 300_000, 7.2);
   WS.tick(s, 600_000); near(s.distance, 1500, 1, '+5 min @ 7.2');
-  ok(s.tm.selected === 7.2 && s.tm.changes.length === 2);
+  ok(s.tm.changes.filter((c) => !c.auto).length === 2);
 });
 t('distance-based intervals advance from treadmill distance; laps record actual vs target speed', () => {
   const p = trainingPaces(45);
@@ -416,19 +416,31 @@ t('distance-based intervals advance from treadmill distance; laps record actual 
   const lap = s.laps[1];
   ok(lap.treadmill && lap.tmAvgSpeed === 16 && lap.targetSpeed.target === s.steps[1].speed.target && Math.abs(lap.distance - 800) < 6, JSON.stringify(lap));
 });
-t('new interval never changes the selected speed (user must adjust)', () => {
+t('each new segment switches to its target speed at the exact segment start', () => {
   const s = WS.createSession(workout, { mode: 'treadmill', paces: trainingPaces(45), now: 0 });
   WS.setTreadmillSpeed(s, 0, 6.0); WS.start(s, 0); WS.tick(s, 601_000);
-  ok(s.stepIndex === 1 && s.tm.selected === 6.0);
+  const tgt = s.steps[1].speed.target, auto = s.tm.changes.at(-1);
+  ok(s.stepIndex === 1 && s.tm.selected === tgt && auto.auto && auto.at === 600_000, JSON.stringify(auto));
+  ok(s.laps[0].tmAvgSpeed === 6.0, 'warm-up lap kept its own speed');
 });
-t('30-second next-interval notice and off-target reminder fire once', () => {
+t('a manual change within a segment is kept until the next segment; catch-up switches at each boundary', () => {
+  const s = WS.createSession(workout, { mode: 'treadmill', paces: trainingPaces(45), now: 0 });
+  WS.setTreadmillSpeed(s, 0, 6.0); WS.start(s, 0); WS.tick(s, 601_000);
+  WS.setTreadmillSpeed(s, 610_000, 7.0); WS.tick(s, 620_000);
+  ok(s.tm.selected === 7.0, 'manual speed overwritten mid-segment');
+  const c = WS.createSession(workout, { mode: 'treadmill', paces: trainingPaces(45), now: 0 });
+  WS.setTreadmillSpeed(c, 0, 6.0); WS.start(c, 0); for (let k = 0; k < 6; k++) WS.tick(c, 1_200_000 + k * 1000); // phone locked through several segments, then live ticks resume
+  const autos = c.tm.changes.filter((x) => x.auto);
+  ok(autos.length >= 2 && autos.every((x, i) => i === 0 || x.at > autos[i - 1].at), 'boundaries not logged in order');
+  ok(c.tm.speedLog.every((x, i) => i === 0 || x.at >= c.tm.speedLog[i - 1].at), 'speed log out of order');
+});
+t('30-second next-interval notice fires once; no off-target nag once speed auto-matches', () => {
   const s = WS.createSession(workout, { mode: 'treadmill', paces: trainingPaces(45), now: 0 });
   WS.setTreadmillSpeed(s, 0, 5.5); WS.start(s, 0);
   const e1 = WS.tick(s, 571_000); ok(e1.some((e) => e.type === 'tmPre' && e.next.kind === 'work'), JSON.stringify(e1.map((e) => e.type)));
   ok(!WS.tick(s, 575_000).some((e) => e.type === 'tmPre'), 'repeated');
-  WS.tick(s, 600_500); // now in interval at 5.5 (too slow)
-  const e2 = WS.tick(s, 621_000); ok(e2.some((e) => e.type === 'tmReminder'), 'no reminder');
-  ok(!WS.tick(s, 640_000).some((e) => e.type === 'tmReminder'), 'reminder repeated');
+  WS.tick(s, 600_500); // interval starts — speed follows the target automatically
+  ok(!WS.tick(s, 621_000).some((e) => e.type === 'tmReminder'), 'off-target reminder fired although speed was matched');
 });
 t('pause/resume keeps speed history and does not add distance while paused', () => {
   const s = WS.createSession(workout, { mode: 'treadmill', paces: trainingPaces(45), now: 0, speedUnit: 'kmh' });

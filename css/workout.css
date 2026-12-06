@@ -158,9 +158,3 @@
 .se-calc { margin-top: 8px; color: var(--text-2); }
 .se-foot { position: sticky; bottom: calc(-1 * var(--safe-b, 0px)); background: var(--bg); padding: 10px 0 calc(6px + var(--safe-b, 0px)); }
 .tm-rec-note { font-size: 12.5px; color: #8c93a0; margin-top: 6px; text-align: center; }
-.tm-prompt { display: flex; flex-direction: column; gap: 8px; margin: 8px 16px 0; padding: 12px; border-radius: 14px; background: rgba(198,255,58,.12); border: 1px solid rgba(198,255,58,.45); color: #fff; }
-.tm-prompt[hidden] { display: none; }
-.tm-prompt .row { gap: 8px; }
-.tm-prompt button { flex: 1; padding: 10px; border-radius: 10px; border: 0; font-weight: 800; font-size: 14px; cursor: pointer; }
-.tm-prompt .yes { background: var(--accent, #c6ff3a); color: #111; }
-.tm-prompt .no { background: rgba(255,255,255,.12); color: #fff; }

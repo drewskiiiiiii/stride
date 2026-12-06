@@ -147,6 +147,15 @@ function advance(s, now, { skipped = false, exactMs = null } = {}) {
   s.stepStartDist = s.distance;
   s.stepIndex++;
   if (s.stepIndex >= s.steps.length) return finish(s, now, { lapClosed: true });
+  const ns = s.steps[s.stepIndex].speed;
+  if (s.tm && ns && Math.abs(ns.target - (s.tm.selected ?? -1)) >= 0.05) {
+    // Treadmill follows the workout: switch to the segment's target at its exact start (also during catch-up).
+    const at = s.stepStartElapsed;
+    s.tm.speedLog.push({ at, mps: speedToMps(ns.target, s.tm.unit), speed: ns.target });
+    s.tm.selected = ns.target;
+    s.tm.changes.push({ at, speed: ns.target, step: s.stepIndex, auto: true });
+    s.tm.stepChangeIdx = s.stepIndex;
+  }
   return [{ type: 'step', step: currentStep(s), prev: s.steps[s.stepIndex - 1] }];
 }
 
