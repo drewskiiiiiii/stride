@@ -141,8 +141,26 @@ function expandAdjustments(adjs = []) {
 }
 
 /** Main entry point. */
+// Every run starts and ends with a 5-minute walk (user preference), added on top of the running —
+// the running is never shortened for it, so sessions take 10 minutes longer than the running time.
+const WALK_SEC = 300;
+/** Keep "5 × 800m"-style titles true after a session's repetitions were trimmed. */
+function retitle(before, after) {
+  const reps = (steps) => steps.find((x) => x.repeat && x.steps.some((y) => y.kind === 'work' && y.zone !== 'stride'))?.repeat;
+  const a = reps(before.steps || []), b = reps(after.steps || []);
+  return a && b && a !== b && after.title?.startsWith(`${a} ×`) ? { ...after, title: `${b} ×${after.title.slice(String(a).length + 2)}` } : after;
+}
+function withWalks(built) {
+  if (!built.steps?.length || built.type === 'runwalk' || built.steps[0]?.zone === 'walk') return built;
+  return { ...built, steps: [
+    { kind: 'warmup', label: 'Warm-up walk', measure: 'time', value: WALK_SEC, zone: 'walk', cue: 'Brisk walk — loosen up, let your breathing settle into rhythm.' },
+    ...built.steps,
+    { kind: 'cooldown', label: 'Cool-down walk', measure: 'time', value: WALK_SEC, zone: 'walk', cue: 'Easy walk to bring your heart rate down.' },
+  ] };
+}
+
 /** Bump when plan rules change, so saved plans rebuild their upcoming workouts once (history is kept). */
-export const ENGINE_VERSION = 3; // 2: long run past race distance · 3: research limits (spikes, Daniels caps, time fit, 2-wk taper, long-run share, plyo/heavy strength)
+export const ENGINE_VERSION = 4; // 2: long run past race distance · 3: research limits · 4: 5-min walk warm-up/cool-down (spikes, Daniels caps, time fit, 2-wk taper, long-run share, plyo/heavy strength)
 
 export function generatePlan(inputs, { planId = 'plan', today } = {}) {
   today = today || inputs.startDate;
@@ -283,10 +301,12 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
       if (date < startDate) return null;
       if (slot === 'run' && built.steps?.length && !['runwalk', 'race'].includes(built.type)) {
         const hardCap = capVol ? { T: Math.max(2400, capVol * 0.10), I: Math.max(2000, Math.min(10000, capVol * 0.08)), R: Math.max(1200, Math.min(8000, capVol * 0.05)) } : null; // shortcut: floors keep tiny weeks' sessions meaningful
-        built = { ...built, steps: fitSession(built.steps, { maxDist: spikeCap(date), maxSec: minsFor(weekday(date)) * 60, hardCap, fixedWork: ['timetrial', 'assessment'].includes(built.type) }, paces, easyPace) };
+        built = retitle(built, { ...built, steps: fitSession(built.steps, { maxDist: spikeCap(date), maxSec: minsFor(weekday(date)) * 60, hardCap, fixedWork: ['timetrial', 'assessment'].includes(built.type) }, paces, easyPace) });
       }
+      const runDist = built.steps?.length ? estimateWorkout(built.steps, paces, easyPace).distance : 0; // spike history counts running only
+      if (slot === 'run') built = withWalks(built);
       const est = built.estSec != null ? { duration: built.estSec, distance: 0 } : estimateWorkout(built.steps, paces, easyPace);
-      if (slot === 'run' && built.type !== 'race') runHist.push({ date, d: est.distance });
+      if (slot === 'run' && built.type !== 'race') runHist.push({ date, d: runDist });
       const wk = {
         id: `${planId}-${date}-${slot}`, planId, date, week: w + 1, phase, slot, status: 'planned', source: 'plan',
         type: built.type, title: built.title, purpose: built.purpose, steps: built.steps, tips: built.tips || [],
@@ -591,7 +611,8 @@ export function generatePlan(inputs, { planId = 'plan', today } = {}) {
     const raceIsInWeek = raceDate >= wStart && raceDate <= addDays(wStart, 6);
     const add = (date, built, slot) => {
       if (date < startDate) return;
-      if (slot === 'run' && built.type !== 'race' && built.steps?.length) built = { ...built, steps: fitSession(built.steps, { maxDist: spikeCap(date), maxSec: minsFor(weekday(date)) * 60 }, paces, easyPace) };
+      if (slot === 'run' && built.type !== 'race' && built.steps?.length) built = retitle(built, { ...built, steps: fitSession(built.steps, { maxDist: spikeCap(date), maxSec: minsFor(weekday(date)) * 60 }, paces, easyPace) });
+      if (slot === 'run') built = withWalks(built);
       const est = built.estSec != null ? { duration: built.estSec, distance: 0 } : estimateWorkout(built.steps, paces, easyPace);
       workouts.push({ id: `${planId}-${date}-${slot}`, planId, date, week: w + 1, phase: 'taper', slot, status: 'planned', source: 'plan', type: built.type, title: built.title, purpose: built.purpose, steps: built.steps, tips: built.tips || [], key: !!built.key, quality: false, benchmark: built.benchmark || null, targetSec: built.targetSec || null, estDistance: est.distance, estDuration: est.duration, exercises: built.exercises || null });
     };

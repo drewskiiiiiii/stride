@@ -874,7 +874,20 @@ console.log('\nResearch-based plan limits');
   });
   t('sessions fit the time available each day', () => {
     const r = plans[2];
-    for (const w of r.workouts.filter((x) => isRun(x) && x.type !== 'race')) ok(w.estDuration <= ([0, 6].includes(weekday(w.date)) ? 60 : 45) * 60 * 1.05, `${w.date} ${w.title} ${Math.round(w.estDuration / 60)} min`);
+    for (const w of r.workouts.filter((x) => isRun(x) && x.type !== 'race')) ok(w.estDuration - 600 <= ([0, 6].includes(weekday(w.date)) ? 60 : 45) * 60 * 1.05, `${w.date} ${w.title} ${Math.round(w.estDuration / 60)} min`);
+  });
+  t('every run starts and ends with a 5-minute walk, added on top (running not shortened)', () => {
+    for (const r of plans) for (const w of r.workouts.filter((x) => isRun(x) && x.type !== 'runwalk')) {
+      const f = w.steps[0], l = w.steps[w.steps.length - 1];
+      ok(f.zone === 'walk' && f.value === 300 && l.zone === 'walk' && l.value === 300, `${w.title}: ${f.label} … ${l.label}`);
+    }
+    ok(plans.every((r) => r.workouts.filter((x) => isRun(x) && x.type !== 'runwalk').every((x) => x.steps.filter((st) => st.zone === 'walk' && st.kind !== 'recover').length === 2)));
+  });
+  t('“N × …” titles match the number of repetitions after trimming', () => {
+    for (const r of plans) for (const w of r.workouts.filter((x) => /^\d+ ×/.test(x.title || ''))) {
+      const blk = w.steps.find((x) => x.repeat && x.steps.some((y) => y.kind === 'work' && y.zone !== 'stride'));
+      if (blk) ok(w.title.startsWith(`${blk.repeat} ×`), `${w.title} has ${blk.repeat} reps`);
+    }
   });
   t('5K/10K plans taper over two weeks', () => ok(plans[1].plan.weeks.filter((w) => w.type === 'taper' || w.type === 'raceweek').length === 2));
 }

@@ -156,6 +156,7 @@ function setSpeed(v, { silent = false } = {}) {
 }
 /** "Target 8:00/mi = 7.46 mph → set 7.5 (8:03/mi)": explains the 0.1 treadmill rounding. */
 function roundingNote(st) {
+  if (st?.zone === 'walk' && st.kind === 'warmup') return `Starts with your 5-minute warm-up walk${st.speed ? ` at ${fmtSpeed(st.speed.target)} ${speedLabel(st.speed.unit)}` : ''}; the speed switches when the running starts.`;
   const sp = st?.speed;
   if (!sp || sp.exact == null) return '';
   if (sp.estimated) return `Estimated from effort — no personal pace data yet.`;
@@ -661,8 +662,10 @@ function stepSpeech(st, prevStep) {
     const sp = startingPace(st.zone, store.state.plan);
     target = `Effort ${r[0]}${r[1] ? ' to ' + r[1] : ''} out of 10. ${ZONE_INFO[st.zone].effort}.${sp ? ` Start around ${speakClock((sp.range[0] + sp.range[1]) / 2)}.` : ''}`;
   }
+  if (st.zone === 'walk' && st.kind === 'warmup') return `Start with a brisk walk for ${speakValue(st)}.`;
+  if (st.zone === 'walk' && st.kind === 'cooldown') return `Walk for ${speakValue(st)} to cool down.`;
   switch (st.kind) {
-    case 'warmup': return `Begin your warm-up. ${speakValue(st)} easy. ${target}`;
+    case 'warmup': return `${prevStep?.zone === 'walk' ? 'Start your warm-up jog.' : 'Begin your warm-up.'} ${speakValue(st)} easy. ${target}`;
     case 'cooldown': return `Begin your cooldown. ${speakValue(st)}, nice and easy.`;
     case 'work': if (st.zone === 'stride') return `Stride ${st.rep} of ${st.reps}. 20 seconds, smooth and fast.`;
       return `${st.workTotal > 1 ? `Interval ${st.workIndex} of ${st.workTotal}.` : st.label + '.'} ${speakValue(st)}. ${prevStep && ['recover', 'walk', 'warmup'].includes(prevStep.kind) ? 'Increase your pace.' : ''} ${target}`;
