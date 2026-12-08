@@ -882,6 +882,7 @@ console.log('\nResearch-based plan limits');
       ok(f.zone === 'walk' && f.value === 300 && l.zone === 'walk' && l.value === 300, `${w.title}: ${f.label} … ${l.label}`);
     }
     ok(plans.every((r) => r.workouts.filter((x) => isRun(x) && x.type !== 'runwalk').every((x) => x.steps.filter((st) => st.zone === 'walk' && st.kind !== 'recover').length === 2)));
+    ok(plans.every((r) => r.workouts.filter((x) => isRun(x) && x.type !== 'runwalk').every((x) => !x.steps.some((st) => ['warmup', 'cooldown'].includes(st.kind) && st.zone !== 'walk'))), 'jog warm-up/cool-down still present');
   });
   t('“N × …” titles match the number of repetitions after trimming', () => {
     for (const r of plans) for (const w of r.workouts.filter((x) => /^\d+ ×/.test(x.title || ''))) {

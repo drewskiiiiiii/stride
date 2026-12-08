@@ -141,7 +141,7 @@ function expandAdjustments(adjs = []) {
 }
 
 /** Main entry point. */
-// Every run starts and ends with a 5-minute walk (user preference), added on top of the running —
+// Every run starts and ends with a 5-minute walk instead of a jog warm-up/cool-down (user preference), added on top —
 // the running is never shortened for it, so sessions take 10 minutes longer than the running time.
 const WALK_SEC = 300;
 /** Keep "5 × 800m"-style titles true after a session's repetitions were trimmed. */
@@ -152,15 +152,17 @@ function retitle(before, after) {
 }
 function withWalks(built) {
   if (!built.steps?.length || built.type === 'runwalk' || built.steps[0]?.zone === 'walk') return built;
+  // The walks replace the jog warm-up and cool-down (user preference).
+  const main = built.steps.filter((x) => x.repeat || !(['warmup', 'cooldown'].includes(x.kind) && x.zone !== 'walk'));
   return { ...built, steps: [
     { kind: 'warmup', label: 'Warm-up walk', measure: 'time', value: WALK_SEC, zone: 'walk', cue: 'Brisk walk — loosen up, let your breathing settle into rhythm.' },
-    ...built.steps,
+    ...main,
     { kind: 'cooldown', label: 'Cool-down walk', measure: 'time', value: WALK_SEC, zone: 'walk', cue: 'Easy walk to bring your heart rate down.' },
   ] };
 }
 
 /** Bump when plan rules change, so saved plans rebuild their upcoming workouts once (history is kept). */
-export const ENGINE_VERSION = 4; // 2: long run past race distance · 3: research limits · 4: 5-min walk warm-up/cool-down (spikes, Daniels caps, time fit, 2-wk taper, long-run share, plyo/heavy strength)
+export const ENGINE_VERSION = 5; // 2: long run past race distance · 3: research limits · 4: 5-min walk warm-up/cool-down · 5: no jog warm-up/cool-down (spikes, Daniels caps, time fit, 2-wk taper, long-run share, plyo/heavy strength)
 
 export function generatePlan(inputs, { planId = 'plan', today } = {}) {
   today = today || inputs.startDate;
