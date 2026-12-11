@@ -7,7 +7,7 @@ export const DEFAULT_PREFS = {
   distance: 'mi', pace: 'mi', hr: 'bpm', theme: 'dark',
   voice: true, beeps: true, vibration: true, countdown: true, halfway: true, paceAlerts: true,
   voiceRate: 1, volume: 0.9, keepAwake: true, stepNotifications: false, reminderTime: '06:30',
-  spotifyCompat: true, musicMode: 'over', mixAmbient: false, playlistGenres: 'high-energy Hip-Hop and Rock', fartlekSurge: 'strong', fartlekFloat: 'jog',
+  spotifyCompat: true, musicMode: 'over', mixAmbient: false, playlistGenres: 'high-energy Hip-Hop and Rock', fartlekSurge: 'strong', fartlekFloat: 'jog', preStretch: true,
   voiceTransitions: true, voiceCues: true, voicePace: true, voiceMotivation: true,
   speedUnit: 'auto', showSpeeds: 'auto', tmDisplay: 'speed',
   tmSpeakTarget: true, tmReminders: true, tmCompare: true, tmPeriodic: false,

@@ -893,5 +893,19 @@ console.log('\nResearch-based plan limits');
   t('5K/10K plans taper over two weeks', () => ok(plans[1].plan.weeks.filter((w) => w.type === 'taper' || w.type === 'raceweek').length === 2));
 }
 
+
+console.log('\nPre-run stretches');
+{
+  const { withStretches, PRE_RUN_SEC } = await import('../js/engine/stretches.js');
+  const run = { type: 'easy', title: 'Easy', estDuration: 1800, steps: [{ kind: 'steady', zone: 'easy', measure: 'time', value: 1800 }] };
+  const s2 = withStretches(run);
+  t('stretches go first as timed exercise steps (~6 min) and add their time', () => ok(s2.steps.slice(0, 7).every((x) => x.kind === 'exercise' && x.stretch) && s2.estDuration === 1800 + PRE_RUN_SEC && PRE_RUN_SEC >= 300 && PRE_RUN_SEC <= 420));
+  t('not added twice, not added to strength/mobility', () => ok(withStretches(s2) === s2 && withStretches({ ...run, type: 'strength' }).steps.length === 1));
+  t('stretch steps get no treadmill speed and count no distance', () => {
+    const ses = WS.createSession(s2, { mode: 'treadmill', paces: trainingPaces(45), now: 0, speedUnit: 'mph' });
+    ok(ses.steps.slice(0, 7).every((x) => !x.speed));
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

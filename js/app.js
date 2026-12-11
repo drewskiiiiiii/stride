@@ -17,6 +17,7 @@ import { startLive, resumeLive, checkRecovery, liveDebug } from './ui/live.js';
 import { audio, applyBaseSession } from './services/audio-coach.js';
 import * as COACH from './ui/coach.js';
 import { ENGINE_VERSION } from './engine/training-engine.js';
+import { calSync } from './services/cal-sync.js';
 import { testVoice } from './ui/voice-help.js';
 import { initDragDrop } from './ui/dragdrop.js';
 
@@ -75,6 +76,7 @@ function render() {
 
 // ---------- global click dispatch ----------
 const ACTIONS = {
+  'cal-sync': async () => { const { openCalSync } = await import('./ui/calsync.js'); openCalSync(); },
   return: async () => { closeAllSheets(); const { openReturn } = await import('./ui/return.js'); setTimeout(() => openReturn(), 120); },
   'return-undo': async () => { const { undoReturn } = await import('./ui/return.js'); undoReturn(); },
   'open-workout': (el) => A.openWorkout(el.dataset.id),
@@ -170,6 +172,7 @@ async function boot() {
     // plan rules improved since this plan was built → recalculate upcoming workouts once
     const pl = store.state.plan;
     if (pl?.status === 'active' && pl.engineVersion !== ENGINE_VERSION) { await store.regenerate(() => {}); setTimeout(() => toast('Your plan was updated with the latest training rules'), 800); }
+    calSync.start(); // keeps the TickTick/calendar subscription current
   } catch (err) {
     app.innerHTML = `<div class="ob"><h1>Storage unavailable</h1><p class="lead">Stride needs IndexedDB to save your training. Private browsing modes can block it. (${esc(err.message || err)})</p></div>`;
     return;

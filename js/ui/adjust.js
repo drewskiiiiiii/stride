@@ -10,6 +10,7 @@ import { completionStats } from '../engine/adjustments.js';
 import { flattenSteps } from '../engine/workout-utils.js';
 import { stepValue } from './format.js';
 import { showSummary } from './coach.js';
+import { buildIcs } from './ics.js';
 
 const newId = () => `adj-${Date.now().toString(36)}`;
 
@@ -305,17 +306,6 @@ export function exportIcs() {
   const plan = store.state.plan;
   if (!plan) return;
   const today = todayISO();
-  const tod = plan.inputs?.availability?.timeOfDay || 'morning';
-  const hour = tod === 'morning' ? '063000' : tod === 'afternoon' ? '123000' : '173000';
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Stride Running Coach//EN', 'CALSCALE:GREGORIAN'];
-  const escIcs = (s) => String(s || '').replace(/[\\,;]/g, (m) => '\\' + m).replace(/\n/g, '\\n');
-  for (const w of store.state.workouts.filter((x) => x.date >= today && x.type !== 'rest' && x.status === 'planned')) {
-    const d = w.date.replace(/-/g, '');
-    const desc = [w.purpose, '', ...flattenSteps(w.steps || []).map((s) => `• ${s.label}: ${stepValue(s)}`)].join('\n');
-    lines.push('BEGIN:VEVENT', `UID:${w.id}@stride`, `DTSTAMP:${d}T000000`, `DTSTART:${d}T${hour}`, `DURATION:PT${Math.max(10, Math.round((w.estDuration || 1800) / 60))}M`,
-      `SUMMARY:${escIcs(w.title)}`, `DESCRIPTION:${escIcs(desc)}`, 'BEGIN:VALARM', 'TRIGGER:-PT30M', 'ACTION:DISPLAY', `DESCRIPTION:${escIcs(w.title)}`, 'END:VALARM', 'END:VEVENT');
-  }
-  lines.push('END:VCALENDAR');
-  downloadFile(`stride-plan-${today}.ics`, lines.join('\r\n'), 'text/calendar');
+  downloadFile(`stride-plan-${today}.ics`, buildIcs({ plan, workouts: store.state.workouts, today }), 'text/calendar');
   toast('Calendar file downloaded — open it to add reminders');
 }

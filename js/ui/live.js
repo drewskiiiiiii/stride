@@ -17,6 +17,7 @@ import { offerVdotUpdate } from './actions.js';
 import { showEvaluation } from './coach.js';
 import { openSpeedEditor, treadmillLapTable } from './speed-edit.js';
 import { tuneFartlek } from '../engine/workouts.js';
+import { withStretches } from '../engine/stretches.js';
 import { withSpeedEdits, currentEdits, canEditSpeeds } from '../engine/speed-edit.js';
 
 let S = null;          // active session
@@ -236,6 +237,7 @@ export function startLive(workoutId, exitCb) {
   const tmPref = plan?.inputs?.prefs?.treadmill && !outdoors;
   const mode = supp ? 'timer' : tmPref ? 'treadmill' : gps.supported && gps.secure && outdoors ? 'gps' : 'timer';
   w = tuneFartlek(w, { surge: prefs.get().fartlekSurge, float: prefs.get().fartlekFloat });
+  if (prefs.get().preStretch) w = withStretches(w);
   S = WS.createSession(w, { mode, paces: plan?.paces, assumedEasy: plan?.assumedEasy || 420, now: now(), speedUnit: speedUnit() });
   S.date = todayISO();
   S.supp = supp;
@@ -371,9 +373,10 @@ function renderReady() {
         <button data-mode="timer" class="${S.mode === 'timer' ? 'sel' : ''}">Timer only</button></div></div>`}
       <div data-gps-note>${modeNote()}</div>
       ${S.mode === 'treadmill' ? `<div class="card" style="background:rgba(255,255,255,.06);border:0;margin-top:12px">
+        ${S.steps[0]?.kind === 'exercise' ? (() => { const f = S.steps.find((x) => x.speed); return `<div class="small" style="color:#c3c8d1">Starts with <b style="color:#fff">${S.steps.filter((x) => x.stretch).length} stretches</b> off the treadmill (speed 0 — no distance counted). When your warm-up walk begins, the speed switches to <b style="color:#fff">${esc(fmtSpeed(f?.speed?.target ?? 0))} ${speedLabel(S.tm.unit)}</b>.</div>`; })() : `
         <div class="small" style="color:#c3c8d1">First segment: <b style="color:#fff">${esc(S.steps[0]?.label || '')}</b> · target <b style="color:#fff">${esc(fmtSpeedRange(S.steps[0]?.speed))}</b>${S.steps[0]?.speed?.estimated ? ' (estimated — no pace data yet)' : ''}</div>
         <div class="tm-panel" style="margin-top:10px"><button class="tm-step" data-rs="-">−</button><div class="tm-val"><span class="tl">Starting speed · set from target</span><span class="v num" data-rs-val>${fmtSpeed(S.steps[0]?.speed?.target ?? 0)}</span><span class="tl">${speedLabel(S.tm.unit)}</span></div><button class="tm-step" data-rs="+">+</button></div>
-        <div class="tm-rec-note">${esc(roundingNote(S.steps[0]))} Adjust it if your treadmill is set differently.</div>
+        <div class="tm-rec-note">${esc(roundingNote(S.steps[0]))} Adjust it if your treadmill is set differently.</div>`}
         <div class="tiny" style="color:#8c93a0;margin-top:8px">Stride never changes your treadmill. At each new segment the speed here switches to the workout’s target and the coach tells you the new speed — change the belt to match. If you run at a different speed, adjust it here; you can also correct each interval’s speed after the workout.</div>
       </div>` : ''}
       ${isIOS ? `<div class="notice" style="margin-top:10px">${icon('info', 'sm')}<div>On iPhone, keep the screen on and the app open for voice cues and GPS. If the screen locks, your time stays accurate and the workout catches up when you return.</div></div>` : `<div class="notice" style="margin-top:10px">${icon('info', 'sm')}<div>For best results keep the screen on (${wake.supported ? 'Stride will request this automatically' : 'set your screen timeout longer'}). Timing is always recalculated from timestamps, so it stays correct even if the browser is backgrounded.</div></div>`}
@@ -382,7 +385,8 @@ function renderReady() {
   root.querySelector('[data-l="close"]').onclick = () => { sessionStore.clear(); unmount(); onExit && onExit(); };
   root.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => {
     const w2 = store.workout(S.workoutId);
-    S = WS.createSession(tuneFartlek(w2, { surge: prefs.get().fartlekSurge, float: prefs.get().fartlekFloat }), { mode: b.dataset.mode, paces: plan?.paces, assumedEasy: plan?.assumedEasy || 420, now: now(), speedUnit: speedUnit() });
+    const w3 = tuneFartlek(w2, { surge: prefs.get().fartlekSurge, float: prefs.get().fartlekFloat });
+    S = WS.createSession(prefs.get().preStretch ? withStretches(w3) : w3, { mode: b.dataset.mode, paces: plan?.paces, assumedEasy: plan?.assumedEasy || 420, now: now(), speedUnit: speedUnit() });
     S.date = todayISO(); S.supp = w2.type === 'strength' || w2.type === 'mobility'; applyCuePrefs(S); persist(true); renderReady();
   });
   if (S.mode === 'gps') { startGps(); }
@@ -672,7 +676,7 @@ function stepSpeech(st, prevStep) {
     case 'recover': return `Recovery period begins. ${speakValue(st)}. ${st.zone === 'walk' ? 'Walk.' : 'Easy jog.'}`;
     case 'walk': return `Walk. ${speakValue(st)}.`;
     case 'steady': return `${st.label}. ${speakValue(st)}. ${target}`;
-    case 'exercise': return `${st.label}. ${st.detail ? st.detail.split('·').pop() : speakValue(st)}.`;
+    case 'exercise': return `${st.label}. ${st.detail ? st.detail.split('·').pop() : speakValue(st)}.${st.stretch && st.cue ? ` ${st.cue.split('.')[0]}.` : ''}`;
     case 'rest': return `Rest. ${speakValue(st)}.`;
     default: return st.label;
   }
@@ -683,7 +687,7 @@ function handle(events, { quietCatchUp = false } = {}) {
   const hidden = document.visibilityState === 'hidden';
   const steps = events.filter((e) => e.type === 'step');
   for (const e of events) {
-    if (e.type === 'start') { audio.beep({ freq: 990, dur: 0.35 }); audio.vibrate([300]); audio.say(TM() ? `${stepSpeech(e.step).split('.')[0]}. ${p.tmSpeakTarget ? tmInstruction(e.step, { first: true }) : ''}` : stepSpeech(e.step), { cat: 'transitions', prio: 3 }); }
+    if (e.type === 'start') { audio.beep({ freq: 990, dur: 0.35 }); audio.vibrate([300]); audio.say(TM() && e.step.kind !== 'exercise' ? `${stepSpeech(e.step).split('.')[0]}. ${p.tmSpeakTarget ? tmInstruction(e.step, { first: true }) : ''}` : stepSpeech(e.step), { cat: 'transitions', prio: 3 }); }
     if (e.type === 'step' && e === steps[steps.length - 1]) {
       // Only announce the latest step if several were skipped while backgrounded
       audio.beep({ freq: 990, dur: 0.3 }); audio.vibrate([200, 80, 200]);

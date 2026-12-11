@@ -2,6 +2,7 @@
 
 import { esc, icon, openSheet, toast, confirmDialog, downloadFile, opts } from './dom.js';
 import { store } from '../core/store.js';
+import { calSyncSummary } from './calsync.js';
 import { prefs } from '../core/storage.js';
 import { setUnitPrefs, fmtDuration, fmtDist, parseClock } from '../core/units.js';
 import { fmtDate, todayISO } from '../core/dates.js';
@@ -112,6 +113,8 @@ export function renderProfile() {
       <button class="list-item" data-action="export-ics" ${plan ? '' : 'disabled'}>${icon('calendar', 'sm')}<div class="grow"><div class="t">Workout reminders</div><div class="s">Browsers can’t schedule reminders offline — export your plan to your phone’s calendar for reliable alerts</div></div>${icon('chevR', 'sm chev')}</button>
     </div>
 
+    <div class="section-title"><h2>Calendar sync</h2></div>
+    <div class="list"><button class="list-item" data-action="cal-sync">${icon('calendar', 'sm')}<div class="grow"><div class="t">TickTick & calendar apps</div><div class="s">${esc(calSyncSummary())}</div></div>${icon('chevR', 'sm chev')}</button></div>
     <div class="section-title"><h2>Your data</h2></div>
     <div class="list">
       <button class="list-item" data-action="export-data">${icon('download', 'sm')}<div class="grow"><div class="t">Export backup</div><div class="s">${p.lastBackupAt ? `Last backup ${Math.round((Date.now() - new Date(p.lastBackupAt)) / 86400000)} day(s) ago` : '<span style="color:var(--warn)">Never backed up</span>'} · profile, plans, history, GPS routes, settings</div></div></button>
@@ -127,7 +130,7 @@ export function renderProfile() {
         <dt>Installed as app</dt><dd>${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'Yes' : 'No'}</dd>
         <dt>GPS</dt><dd>${gps.supported ? (gps.secure ? 'Available' : 'Needs HTTPS') : 'Unavailable'}</dd>
         <dt>Storage</dt><dd data-di="storage">—</dd>
-        <dt>Version</dt><dd>2.13.1 · data v2</dd>
+        <dt>Version</dt><dd>2.15.0 · data v2</dd>
       </dl>
       ${!(matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? `<div class="notice" style="margin-top:12px">${icon('download', 'sm')}<div><b>Install Stride:</b> on iPhone tap <b>Share → Add to Home Screen</b> in Safari. On Android tap <b>⋮ → Install app</b> in Chrome.${window.__installPrompt ? ' <button class="btn sm" data-action="install">Install now</button>' : ''}</div></div>` : ''}
     </div>

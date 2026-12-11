@@ -1,6 +1,6 @@
 // Stride service worker — precaches the whole app so it runs fully offline.
 // Bump VERSION whenever any file changes so clients pick up the new cache.
-const VERSION = 'stride-v2.13.1';
+const VERSION = 'stride-v2.15.0';
 const ASSETS = [
   './',
   './index.html',
@@ -35,6 +35,7 @@ const ASSETS = [
   './js/engine/speed-edit.js',
   './js/engine/detraining.js',
   './js/engine/playlist.js',
+  './js/engine/stretches.js',
   './js/services/workout-session.js',
   './js/services/gps.js',
   './js/services/audio-coach.js',
@@ -58,6 +59,9 @@ const ASSETS = [
   './js/ui/effort.js',
   './js/ui/voice-help.js',
   './js/ui/speed-edit.js',
+  './js/ui/ics.js',
+  './js/ui/calsync.js',
+  './js/services/cal-sync.js',
   './js/ui/return.js',
 ];
 

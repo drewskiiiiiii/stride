@@ -13,6 +13,7 @@ import { renderSteps, structureBar, workoutLine, typeColor, typeLabel, mainTarge
 import { prefs } from '../core/storage.js';
 import { playlistPrompt } from '../engine/playlist.js';
 import { tuneFartlek } from '../engine/workouts.js';
+import { PRE_RUN, PRE_RUN_SEC } from '../engine/stretches.js';
 import { showSummary, openMissed, showEvaluation } from './coach.js';
 
 const today = () => todayISO();
@@ -50,6 +51,9 @@ export function openWorkout(id) {
     <p style="color:var(--text-2);margin:14px 0">${esc(w.purpose || '')}</p>
     ${act ? `<div class="card flat" style="margin-bottom:14px"><div class="row between"><b>Your result</b><button class="link-btn" data-view-activity="${act.id}">Details</button></div>
       <div class="metrics" style="margin:10px 0 0"><div class="metric sm"><div class="v">${fmtDist(act.distance)}</div><div class="l">Distance</div></div><div class="metric sm"><div class="v">${fmtDuration(act.duration)}</div><div class="l">Time</div></div><div class="metric sm"><div class="v">${act.avgPace ? fmtPace(act.avgPace) : '—'}</div><div class="l">Avg pace</div></div>${act.rpe ? `<div class="metric sm"><div class="v">${act.rpe}</div><div class="l">RPE</div></div>` : ''}</div></div>` : ''}
+    ${isRun(w) && st !== 'completed' ? `<div class="card flat" style="margin:0 0 14px">
+      <label class="row between" style="gap:10px;cursor:pointer"><div><div style="font-weight:680">Pre-run stretches · ${Math.round(PRE_RUN_SEC / 60)} min</div><div class="tiny muted">Hips, hamstrings and lower back — runs before your warm-up walk</div></div><span class="toggle"><input type="checkbox" data-prestretch ${prefs.get().preStretch ? 'checked' : ''} aria-label="Include pre-run stretches"><span></span></span></label>
+      ${prefs.get().preStretch ? `<ol class="small" style="margin:10px 0 0;padding-left:20px;line-height:1.55;color:var(--text-2)">${PRE_RUN.map((x) => `<li><b>${esc(x.label)}</b> — ${esc(x.detail)}</li>`).join('')}</ol>` : ''}</div>` : ''}
     ${w.type === 'fartlek' && st !== 'completed' ? `<div class="card flat" style="margin:0 0 14px"><div style="font-weight:680;margin-bottom:8px">Make surges easier?</div>
       <div class="seg" style="margin-bottom:10px">${[['strong', 'Strong'], ['moderate', 'Moderate'], ['relaxed', 'Relaxed']].map(([k, l]) => `<button data-fk-surge="${k}" class="${(prefs.get().fartlekSurge || 'strong') === k ? 'sel' : ''}">${l}</button>`).join('')}</div>
       <div style="font-weight:680;margin-bottom:8px">Floats</div>
@@ -76,6 +80,8 @@ export function openWorkout(id) {
   closeAllSheets();
   openSheet(html, { onMount: (el) => {
     el.querySelectorAll('[data-speedview]').forEach((b) => b.onclick = () => { prefs.set({ showSpeeds: b.dataset.speedview }); openWorkout(id); });
+    const ps = el.querySelector('[data-prestretch]');
+    if (ps) ps.onchange = () => { prefs.set({ preStretch: ps.checked }); openWorkout(id); };
     el.querySelectorAll('[data-fk-surge]').forEach((b) => b.onclick = () => { prefs.set({ fartlekSurge: b.dataset.fkSurge }); openWorkout(id); });
     el.querySelectorAll('[data-fk-float]').forEach((b) => b.onclick = () => { prefs.set({ fartlekFloat: b.dataset.fkFloat }); openWorkout(id); });
     const cp = el.querySelector('[data-copy-playlist]');
