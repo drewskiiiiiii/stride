@@ -3,6 +3,12 @@ import { flattenSteps } from '../engine/workout-utils.js';
 import { stepValue } from './format.js';
 import { addDays } from '../core/dates.js';
 
+// RFC 5545 §3.1: lines over 75 octets must be folded (CRLF + space); strict readers reject long lines.
+const fold = (line) => {
+  const enc = new TextEncoder(); const out = []; let cur = '', n = 0;
+  for (const ch of line) { const b = enc.encode(ch).length; if (n + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; n = 0; } cur += ch; n += b; }
+  out.push(cur); return out.join('\r\n ');
+};
 const escIcs = (s) => String(s || '').replace(/[\\,;]/g, (m) => '\\' + m).replace(/\n/g, '\\n');
 
 /**
@@ -26,5 +32,5 @@ export function buildIcs({ plan, workouts, today, pastDays = 0, now = new Date()
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
-  return lines.join('\r\n');
+  return lines.map(fold).join('\r\n') + '\r\n';
 }

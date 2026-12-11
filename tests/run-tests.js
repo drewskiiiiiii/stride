@@ -907,5 +907,25 @@ console.log('\nPre-run stretches');
   });
 }
 
+
+console.log('\nCalendar feed (.ics)');
+{
+  globalThis.addEventListener ||= () => {}; globalThis.document ||= {}; document.addEventListener ||= () => {}; globalThis.history ||= {};
+  const { buildIcs } = await import('../js/ui/ics.js');
+  const r = gen(base());
+  const ics = buildIcs({ plan: r.plan, workouts: r.workouts, today: TODAY, pastDays: 14 });
+  t('every line ≤75 octets, CRLF line endings, balanced events (RFC 5545)', () => {
+    const lines = ics.split('\r\n');
+    ok(lines.every((l) => new TextEncoder().encode(l).length <= 75), 'long line');
+    ok(!/[^\r]\n/.test(ics) && ics.endsWith('END:VCALENDAR\r\n'));
+    ok((ics.match(/BEGIN:VEVENT/g) || []).length === (ics.match(/END:VEVENT/g) || []).length && /BEGIN:VEVENT/.test(ics));
+  });
+  t('unfolding restores the original text (multi-byte safe)', () => {
+    const un = ics.replace(/\r\n /g, '');
+    const w = r.workouts.find((x) => x.date >= TODAY && x.status === 'planned' && x.type !== 'rest');
+    ok(un.includes(`UID:${w.id}@stride`) && un.includes(`SUMMARY:${w.title.replace(/[\\,;]/g, (m) => '\\' + m)}`));
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
